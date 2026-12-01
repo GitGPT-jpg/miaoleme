@@ -1594,7 +1594,9 @@ handle('get-frame-thumbs', () => {
   push('idle', state.customGenIdle);
   push('walk', state.customGenWalk);
   ACTION_KEYS.forEach((k) => push(k, (state.customGenActions || {})[k]));
-  (state.customGenRunSeq || []).filter(Boolean).forEach((f) => push('run', f));
+  // 奔跑序列整组归一化，只能整组重做 → 画廊里只占一格
+  const runFirst = (state.customGenRunSeq || []).filter(Boolean)[0];
+  if (runFirst) push('run', runFirst);
   return out;
 });
 
