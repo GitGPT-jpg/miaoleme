@@ -218,3 +218,12 @@ test('vibe 写代码氛围模式：默认关闭，仅接受布尔', () => {
   assert.equal(normalizeState({ vibe: true }).vibe, true);
   assert.equal(normalizeState({ vibe: 'yes' }).vibe, false);
 });
+
+test('骨骼模式下线后不再保留 displayMode / rigSourceImage 字段', () => {
+  const s = normalizeState({ displayMode: 'rig', rigSourceImage: 'pet-ref-0.jpg', customImage: '/tmp/a.png' });
+  assert.equal('displayMode' in s, false, 'displayMode 应被清掉');
+  assert.equal('rigSourceImage' in s, false, 'rigSourceImage 应被清掉');
+  const other = normalizeState({ health: { hp: 3 }, displayMode: 'photo' });
+  assert.deepEqual(other.health, { hp: 3 }, '别的分支的字段仍要保留');
+  assert.equal('displayMode' in other, false, '遗留字段仍要清掉');
+});
