@@ -43,7 +43,6 @@ const { clampToArea, isInsideAnyDisplay } = require('./lib/geometry');
 const { restorePomodoro, pomoSnapshot } = require('./lib/pomodoro');
 const { buildBundledSequences, ACTION_META, WALK } = require('./lib/sequences');
 const arrowDomain = require('./lib/arrow');
-const { RIG_PARTS: RIG_PLAN, rigFilePath, coreRigPresent, optionalRigPresent } = require('./lib/rig');
 const { alphaBBox, alphaStats, heightScale, seqCanvas, seqPlacements, needsKeying, keyOutBackground } = require('./lib/frameNorm');
 const { pickOrphanFrames, planRecovery, frameTs, shouldRestoreRunSeq } = require('./lib/recover');
 const { RUN_FRAMES, RUN_FRAME_MS, orderRunCycle } = require('./lib/run');
@@ -51,7 +50,6 @@ const { RUN_FRAMES, RUN_FRAME_MS, orderRunCycle } = require('./lib/run');
 const {
   IDLE: GEN_IDLE_PROMPT,
   WALK: GEN_WALK_PROMPT,
-  RIG: GEN_RIG_PROMPTS,
   ACTIONS: GEN_ACTION_PROMPTS,
   RUN_KEYS,
   RUN_TASKS: GEN_RUN_TASKS
@@ -85,11 +83,6 @@ const BUNDLED_WALK = path.join(__dirname, 'assets', 'cat-3d-walk.png');
 const BUNDLED_SIT = path.join(__dirname, 'assets', 'cat-3d-sit.png');
 const BUNDLED_WALK2 = path.join(__dirname, 'assets', 'cat-3d-walk2.png');
 const BUNDLED_HAPPY = path.join(__dirname, 'assets', 'cat-3d-happy.png');
-const RIG_PARTS = {
-  body: path.join(__dirname, 'assets', 'rig-body.png'),
-  head: path.join(__dirname, 'assets', 'rig-head.png'),
-  tail: path.join(__dirname, 'assets', 'rig-tail.png')
-};
 const BUNDLED_ACTIONS = {
   roll:  path.join(__dirname, 'assets', 'cat-3d-roll.png'),
   groom: path.join(__dirname, 'assets', 'cat-3d-groom.png'),
@@ -359,19 +352,17 @@ async function genAvatarFrame(srcPath, poseName, prompt, refs) {
     if (!valid.ok) return { ok: false, error: valid.error };
     const outPath = path.join(app.getPath('userData'), `pet-gen-${poseName}-${Date.now()}${valid.ext}`);
     fs.writeFileSync(outPath, buf);
-    if (!poseName.startsWith('rig-')) {
-      const isRun = runIndexOfKey(poseName) >= 0;
-      // 奔跑帧是水平姿态，与站立帧比高宽比必然“失衡”，不能套站立帧的比例门；
-      // 也不能逐帧按高度归一化（伸展帧越扁会被放得越大），统一在整组归一化里处理。
-      const q = checkFrameQuality(outPath, (poseName === 'idle' || isRun) ? null : poseRefBox);
-      if (!q.ok) {
-        try { fs.rmSync(outPath, { force: true }); } catch (e) { /* ignore */ }
-        return { ok: false, error: 'quality_' + (q.reason || 'rejected') };
-      }
-      if (poseName === 'idle' && q.bbox) poseRefBox = { w: q.bbox.w, h: q.bbox.h };
-      keyFrameIfOpaque(outPath);
-      if (!isRun) normalizePoseFrame(outPath);
+    const isRun = runIndexOfKey(poseName) >= 0;
+    // 奔跑帧是水平姿态，与站立帧比高宽比必然“失衡”，不能套站立帧的比例门；
+    // 也不能逐帧按高度归一化（伸展帧越扁会被放得越大），统一在整组归一化里处理。
+    const q = checkFrameQuality(outPath, (poseName === 'idle' || isRun) ? null : poseRefBox);
+    if (!q.ok) {
+      try { fs.rmSync(outPath, { force: true }); } catch (e) { /* ignore */ }
+      return { ok: false, error: 'quality_' + (q.reason || 'rejected') };
     }
+    if (poseName === 'idle' && q.bbox) poseRefBox = { w: q.bbox.w, h: q.bbox.h };
+    keyFrameIfOpaque(outPath);
+    if (!isRun) normalizePoseFrame(outPath);
     return { ok: true, path: outPath };
   };
 
@@ -570,14 +561,10 @@ const GEN_REST = [
   // 面板「伸懒腰」按钮对所有形态都在，自定义形象缺这帧时点了没反应
   { key: 'stretch', prompt: GEN_ACTION_PROMPTS.stretch, label: '伸懒腰' },
   { key: 'sleep', prompt: GEN_ACTION_PROMPTS.sleep, label: '睡觉' }
-].concat(GEN_RUN_TASKS).concat(RIG_PLAN.map((p) => ({ key: p.key, prompt: GEN_RIG_PROMPTS[p.key], label: p.label, rig: true })));
+].concat(GEN_RUN_TASKS);
 
 // 某姿势帧是否已就绪（startGenJob 与 retryMissingFrames 共用判定，避免两处漂移）
 function hasFrameFor(key) {
-  if (key.startsWith('rig-')) {
-    const rf = rigFilePath(app.getPath('userData'), key);
-    return !!(rf && fs.existsSync(rf));
-  }
   if (key === 'idle') return !!(state.customGenIdle && fs.existsSync(state.customGenIdle));
   if (key === 'walk') return !!(state.customGenWalk && fs.existsSync(state.customGenWalk));
   const ri = runIndexOfKey(key);
@@ -612,14 +599,6 @@ function persistGenJob() {
 }
 
 function applyFrameToState(key, filePath) {
-  if (key.startsWith('rig-')) {
-    if (key === 'rig-body') state.rigSourceImage = path.basename(state.customImage || '');
-    const target = rigFilePath(app.getPath('userData'), key);
-    if (target) {
-      try { fs.copyFileSync(filePath, target); fs.chmodSync(target, 0o600); } catch (e) { /* ignore */ }
-    }
-    return;   // 骨骼部件不改变当前形象，等全部就绪后刷新
-  }
   if (key === 'idle') state.customGenIdle = filePath;
   else if (key === 'walk') state.customGenWalk = filePath;
   else if (runIndexOfKey(key) >= 0) {
@@ -654,7 +633,6 @@ function startGenJob(sourcePath, sourceId, only, refs) {
   // 新旧帧混用会出现帧间忽大忽小，所以缺任何一帧就整组重做。
   const runSeqComplete = RUN_KEYS.every((k) => hasFrameFor(k));
   const has = (k) => {
-    if (k.startsWith('rig-')) return false;   // 骨骼部件随新照片重新生成
     if (runIndexOfKey(k) >= 0) return runSeqComplete;
     return hasFrameFor(k);
   };
@@ -733,9 +711,6 @@ function startGenJob(sourcePath, sourceId, only, refs) {
     }
     // 跑步序列整组归一化后再刷新渲染层，避免帧间忽大忽小
     if (normalizeRunSequence() > 0) { dataUrlCache.clear(); broadcastCustomImage(); }
-    if (coreRigPresent(app.getPath('userData'), (f) => fs.existsSync(f))) {
-      if (petWin) petWin.webContents.send('rig-refresh');
-    }
     if (snap.status === 'completed') petSay('全部姿势生成完成，喜欢吗~', 'happy');
     else if (snap.status === 'partial') petSay(`生成了 ${snap.succeeded}/${snap.total} 个素材，失败的可以重试~`, 'normal');
     else if (snap.status === 'cancelled') petSay('生成已取消，继续用现在的形象~', 'normal');
@@ -761,7 +736,9 @@ function cleanupOldGenFiles() {
     for (const f of files) {
       const isOwnFrame = /^pet-gen-.*\.(png|jpg)$/.test(f);
       const isOldSource = /^pet-custom-.*\.(png|jpg|jpeg|gif|webp)$/.test(f) && f !== keepSourcePrefix;
-      if (!isOwnFrame && !isOldSource) continue;
+      // 骨骼模式已下线：旧的骨骼部件文件没人再引用，直接清掉别占地方
+      const isOldRigPart = /^pet-rig-.*\.png$/.test(f);
+      if (!isOwnFrame && !isOldSource && !isOldRigPart) continue;
       const full = path.join(dir, f);
       if (keep.has(full)) continue;
       try { fs.unlinkSync(full); } catch (e) { /* ignore */ }
@@ -1206,7 +1183,6 @@ function publicState() {
     pomodoro: state.pomodoro,
     dnd: state.dnd,
     theme: state.theme,
-    displayMode: state.displayMode,
     autoLaunch: state.autoLaunch,
     quiet: state.quiet,
     vibe: !!state.vibe,
@@ -1302,39 +1278,6 @@ handle('set-form', (e, form) => {
   return publicState();
 });
 
-// 骨骼部件：优先使用为「用户上传形象」生成的部件（userData/pet-rig-*.png），
-// 否则无自定义形象时用内置猫部件；两者都缺则回退序列帧
-function rigPartPaths() {
-  const ud = app.getPath('userData');
-  const custom = ['body', 'head', 'tail'].map((k) => path.join(ud, `pet-rig-${k}.png`));
-  if (custom.every((f) => fs.existsSync(f))) return custom;
-  const bundled = [RIG_PARTS.body, RIG_PARTS.head, RIG_PARTS.tail];
-  if (!state.customImage && bundled.every((f) => fs.existsSync(f))) return bundled;
-  return null;
-}
-
-handle('get-rig-parts', () => {
-  const dir = app.getPath('userData');
-  const rigSourceOk = !!state.customImage && state.rigSourceImage === path.basename(state.customImage);
-  const customCore = rigSourceOk && coreRigPresent(dir, (f) => fs.existsSync(f));
-  const paths = customCore
-    ? ['pet-rig-body.png', 'pet-rig-head.png', 'pet-rig-tail.png'].map((f) => path.join(dir, f))
-    : (!state.customImage && [RIG_PARTS.body, RIG_PARTS.head, RIG_PARTS.tail].every((f) => fs.existsSync(f))
-      ? [RIG_PARTS.body, RIG_PARTS.head, RIG_PARTS.tail] : null);
-  if (!paths) return { usable: false, parts: {} };
-  const parts = {};
-  ['body', 'head', 'tail'].forEach((k, i) => {
-    const u = fileToDataUrl(paths[i]);
-    if (u) parts[k] = u;
-  });
-  if (customCore) {
-    const opt = optionalRigPresent(dir, (f) => fs.existsSync(f));
-    if (opt.blink) parts.blink = fileToDataUrl(path.join(dir, 'pet-rig-head-blink.png'));
-    if (opt.ears) parts.ears = fileToDataUrl(path.join(dir, 'pet-rig-head-ears.png'));
-  }
-  return { usable: Object.keys(parts).length >= 3, parts };
-});
-
 // 自定义图片：读取当前图片为 dataURL（受 CSP 限制，用 data: 而非 file://）
 handle('get-custom-image', () => customImageDataUrl());
 handle('get-custom-frames', () => customFrames());
@@ -1379,12 +1322,8 @@ async function processUploadFiles(files) {
     const refs = plan.map((c) => c.dest);
     const dest = refs[0];
     cancelGenJob();
-    for (const p of RIG_PLAN) {
-      try { fs.rmSync(path.join(dir, p.file), { force: true }); } catch (e) { /* ignore */ }
-    }
     state.customImage = dest;
     state.customImages = refs;
-    state.rigSourceImage = '';
     state.customGenIdle = null;
     state.customGenWalk = null;
     state.customGenActions = null;
@@ -1692,14 +1631,6 @@ handle('set-meal-menu', (e, slot, items) => {
   const arr = Array.isArray(items) ? items.filter((x) => typeof x === 'string').map((x) => x.trim().slice(0, 20)).filter(Boolean).slice(0, 12) : [];
   state.mealMenus[slot] = arr.length >= 2 ? arr : null;
   saveState();
-  return publicState();
-});
-
-// 展示模式：写实 / 骨骼
-handle('set-display-mode', (e, mode) => {
-  state.displayMode = mode === 'rig' ? 'rig' : 'photo';
-  saveState();
-  if (petWin) petWin.webContents.send('display-mode-changed', state.displayMode);
   return publicState();
 });
 

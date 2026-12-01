@@ -62,49 +62,51 @@ test('回归：上传入口不得引用未定义的 refs/常量', () => {
   assert.match(block, /const refs = plan\.map/, 'refs 有定义后再使用');
 });
 
-test('回归：骨骼渲染路径必须真正调用头部网格 warp（曾为死代码）', () => {
+test('骨骼动画已彻底下线（部件锚点写死，换照片会把头画到屁股上）', () => {
   const pet = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.js'), 'utf-8');
-  const start = pet.indexOf('function drawRig(');
-  assert.ok(start >= 0, 'drawRig not found');
-  const brace = pet.indexOf('{', start);
-  let depth = 0;
-  for (let i = brace; i < pet.length; i++) {
-    if (pet[i] === '{') depth++;
-    else if (pet[i] === '}') {
-      depth--;
-      if (depth === 0) {
-        const body = pet.slice(brace, i + 1);
-        // 头部绘制处必须调用 drawHeadWarped + bandOffsets，而不是裸 drawImage(pickHead)
-        assert.match(body, /drawHeadWarped\(pickHead\(t\)/, 'drawRig 内必须调用 drawHeadWarped(pickHead(t))');
-        assert.match(body, /WarpMath\.bandOffsets\(gaze\.x, gaze\.y\)/, '头部 warp 必须使用 bandOffsets');
-        assert.equal(/drawImage\(pickHead\(t\)/.test(body), false, '头部不得再走裸 drawImage');
-        return;
-      }
-    }
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
+  const panel = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');
+  const panelJs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.js'), 'utf-8');
+  const petHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.html'), 'utf-8');
+  // 渲染层不得再有骨骼部件的绘制与开关
+  for (const fn of ['drawRig', 'loadRig', 'enableRig', 'disableRig', 'pickHead', 'drawHeadWarped']) {
+    assert.equal(pet.includes(`function ${fn}(`), false, `渲染层不得再有 ${fn}`);
   }
-  throw new Error('unbalanced braces in drawRig');
+  assert.equal(/\brigOn\b/.test(pet), false, '不得再有 rigOn 开关');
+  assert.equal(/WarpMath/.test(pet), false, 'warp 只服务于骨骼，不应残留');
+  // IPC 与界面入口一并撤掉
+  assert.equal(/get-rig-parts|set-display-mode|rig-refresh|display-mode-changed/.test(SRC), false, '主进程不得再有骨骼/展示模式 IPC');
+  assert.equal(/getRigParts|setDisplayMode|onRigRefresh|onDisplayModeChanged/.test(preload), false, 'preload 不得再暴露骨骼接口');
+  assert.equal(/display-mode|骨骼/.test(panel), false, '控制台不得再有形象展示下拉');
+  assert.equal(/display-mode|displayMode/.test(panelJs), false, '控制台脚本不得再切展示模式');
+  assert.equal(/rig-canvas|lib\/warp\.js/.test(petHtml), false, '桌宠页不得再有骨骼画布');
+  // 部件素材与模块一并删除
+  for (const file of ['lib/rig.js', 'lib/warp.js', 'assets/rig-body.png', 'assets/rig-head.png', 'assets/rig-tail.png']) {
+    assert.equal(fs.existsSync(path.join(__dirname, '..', file)), false, `${file} 应已删除`);
+  }
+  // 生成任务不再排骨骼部件，少生成 5 个素材
+  const genRest = SRC.slice(SRC.indexOf('const GEN_REST = ['), SRC.indexOf('function hasFrameFor'));
+  assert.equal(genRest.includes('rig-'), false, 'GEN_REST 里不得再有骨骼部件');
+  // 只允许剩下「清理旧骨骼部件文件」这一处提及
+  const rigMentions = SRC.split('\n').filter((l) => l.includes('rig-') && !/isOldRigPart/.test(l));
+  assert.deepEqual(rigMentions, [], '主进程不得再引用骨骼部件');
 });
 
-test('回归：眨眼/压耳部件必须真正加载进 rig（曾只加载身/头/尾）', () => {
+test('写实模式接管骨骼的手感：跟着光标看、摆尾、缺闭眼帧就眯眼', () => {
   const pet = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.js'), 'utf-8');
-  const start = pet.indexOf('function loadRig(');
-  assert.ok(start >= 0, 'loadRig not found');
-  const brace = pet.indexOf('{', start);
-  let depth = 0;
-  for (let i = brace; i < pet.length; i++) {
-    if (pet[i] === '{') depth++;
-    else if (pet[i] === '}') {
-      depth--;
-      if (depth === 0) {
-        const body = pet.slice(brace, i + 1);
-        assert.match(body, /load\(res\.parts\.blink\)/, 'loadRig 必须加载 parts.blink');
-        assert.match(body, /load\(res\.parts\.ears\)/, 'loadRig 必须加载 parts.ears');
-        assert.match(body, /blink: blink \|\| null, ears: ears \|\| null/, 'rig 对象必须写入 blink/ears');
-        return;
-      }
-    }
-  }
-  throw new Error('unbalanced braces in loadRig');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.css'), 'utf-8');
+  // 光标事件仍要接上，并驱动写实照片的朝向
+  assert.match(pet, /window\.api\.onCursor\(/, '必须继续接收光标位置');
+  assert.match(pet, /gazeTarget = GazeMath\.gazeFromOffset\(p\.x, p\.y, 600\)/, '光标偏移换算成视线');
+  const gaze = pet.slice(pet.indexOf('function applyGazePose('), pet.indexOf('function startGazeLoop('));
+  assert.match(gaze, /pet\.style\.rotate/, '写实模式要把目光落到元素上');
+  assert.match(gaze, /gaze\.x \* 3\.4/, '光标左右要影响转向幅度');
+  assert.match(gaze, /Math\.sin\(t \* \(moving \? 3\.4 : 0\.8\)\)/, '待机要有摆尾节奏');
+  assert.match(pet, /startGazeLoop\(\);/, '启动时要开启目光跟随');
+  // 没有闭眼帧的照片改用「眯眼」，不再瞪着眼发呆
+  assert.match(pet, /restartClass\(pet, 'photo-squint'\)/, '缺闭眼帧时走眯眼');
+  assert.match(css, /#pet\.photo-squint \.pet-photo-wrap \{ animation: photoSquint/, '眯眼要有对应的动画');
+  assert.match(css, /prefers-reduced-motion[\s\S]*#pet\.photo-squint \.pet-photo-wrap \{ animation: none/, '减少动态效果时眯眼也要停');
 });
 
 test('回归：上传必须支持 HEIC（解码转 JPEG 后落盘）与大图缩放', () => {
@@ -167,7 +169,7 @@ test('生成的动作键必须在 store 白名单内（否则生成完被 saniti
   const P = require('../lib/prompts');
   const block = SRC.slice(SRC.indexOf('const GEN_REST = ['), SRC.indexOf('function hasFrameFor'));
   const keys = [...block.matchAll(/key: '([a-z0-9-]+)'/g)].map((m) => m[1])
-    .filter((k) => k !== 'walk' && !k.startsWith('rig-') && !k.startsWith('run-'));
+    .filter((k) => k !== 'walk' && !k.startsWith('run-'));
   assert.ok(keys.length >= 5, '至少 5 个动作帧');
   for (const k of keys) {
     assert.ok(ACTION_KEYS.includes(k), `动作键 ${k} 不在 store 白名单里，重启后会被丢掉`);
@@ -257,14 +259,11 @@ test('喂水有画面：自定义形象也生成喝水帧', () => {
   assert.match(SRC, /send\('pet-say', \{ action: 'drink'/);
 });
 
-test('渲染层：位移一律按 dt 推进，骨骼模式奔跑也要迈步', () => {
+test('渲染层：位移一律按 dt 推进，奔跑与走路同一套推进', () => {
   const pet = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.js'), 'utf-8');
   const step = pet.slice(pet.indexOf('const WALK_SPEED'), pet.indexOf('function stopWander('));
   assert.match(step, /RunMath\.runStep\(dt, WALK_SPEED\)/, '走路必须按 dt 推进（每帧固定像素会随刷新率变速）');
   assert.equal(/const speed = 1\.6/.test(pet), false, '不得保留每帧固定像素的走路速度');
-  const rig = pet.slice(pet.indexOf('const running = mode'), pet.indexOf('// 尾巴'));
-  assert.match(rig, /const walking = mode === 'walk' \|\| running/, '骨骼模式下奔跑也走迈步分支');
-  assert.match(rig, /const gait = running \? 1\.8 : 1/, '奔跑步频更快');
 });
 
 test('渲染层：冲刺目标夹在可见工作区内，隐藏时收尾', () => {

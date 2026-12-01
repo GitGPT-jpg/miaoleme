@@ -85,17 +85,15 @@ html, body {
   50%      { transform: translateY(-2px) scale(1.012, 0.995) rotate(-0.4deg); }
 }
 
-.rig-canvas {
-  position: absolute;
-  bottom: 0;
-  width: 176px;
-  height: 160px;
-  display: none;
-}
-#pet.rig-on .rig-canvas { display: block; }
-#pet.rig-on .pet-photo-img { display: none; }
 /* 朝向翻转 */
 #pet.face-left .pet-photo-img { transform: scaleX(-1); }
+
+/* 写实模式：没有专门的闭眼帧时（用户照片、生成形象），轻轻眯一下眼 */
+#pet.photo-squint .pet-photo-wrap { animation: photoSquint .18s ease-in-out; transform-origin: 50% 30%; }
+@keyframes photoSquint {
+  0%, 100% { transform: scale(1, 1); }
+  45% { transform: scale(1.012, 0.965); }
+}
 
 @keyframes float3d {
   0%   { transform: translateY(0)    rotateY(-8deg); }
@@ -495,6 +493,7 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .vibe-glow, .vibe-keyboard i { animation: none; }
   #pet.vibe-bounce { animation: none; }
+  #pet.photo-squint .pet-photo-wrap { animation: none; }
 }
 
 /* ---------- 打字时：猫在键盘旁打盹 ---------- */

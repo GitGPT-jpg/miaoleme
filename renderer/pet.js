@@ -68,7 +68,6 @@ const NAP_CLASSES = ['vibe-sleeping', 'nap-twitch'];
 // ---------- 行为状态（单一所有权：drag > act > run > walk > idle） ----------
 // mode 是唯一的移动/动作控制权；session 用于让过期的异步回调失效
 let currentForm = 'custom';
-let displayMode = 'photo';
 let mode = 'idle';
 let session = 0;
 // 驱动值：体力和困意随做过的事慢慢变，决定下一件事（而不是每次掷骰子）
@@ -85,11 +84,6 @@ let walkTimer = null;
 let runTimer = null;
 let moveLast = 0;        // 上一帧位移时间戳（走路/奔跑共用，两者互斥）
 let rafId = null;
-let rigCanvas = document.getElementById('rig-canvas');
-let rctx = rigCanvas.getContext('2d');
-let rig = null;
-let rigOn = false;
-let rigRAF = null;
 
 function bumpSession() { session += 1; return session; }
 
@@ -155,7 +149,6 @@ function setIdle() {
 
 function applyForm(form) {
   currentForm = form;
-  disableRig();
   bumpSession();
   clearBehaviorTimers();
   interruptOwnLife();
@@ -163,8 +156,7 @@ function applyForm(form) {
   pet.className = `form-${form} mood-normal`;
   if (form === 'custom') {
     loadCustomImage();
-    if (displayMode === 'rig') loadRig();
-    else { disableRig(); pet.classList.add('photo-real'); }
+    pet.classList.add('photo-real');
   } else if (MOOD_FACE[form]) {
     face.textContent = MOOD_FACE[form].normal;
   }
@@ -301,7 +293,7 @@ function loadCustomImage() {
 // 站立呼吸：在站立/坐姿之间缓缓交替（仅 idle 时）
 let idleTick = 0;
 setInterval(() => {
-  if (rigOn || currentForm !== 'custom' || mode !== 'idle' || F.idle.length < 2 || attentionBusy()) return;
+  if (currentForm !== 'custom' || mode !== 'idle' || F.idle.length < 2 || attentionBusy()) return;
   idleTick = (idleTick + 1) % 2;
   crossfadeTo(F.idle[idleTick], 1800);
 }, 6000);
@@ -313,7 +305,7 @@ function setMood(mood) {
     face.textContent = (MOOD_FACE[currentForm] && MOOD_FACE[currentForm][mood]) || (FORMS[currentForm] && FORMS[currentForm].emoji) || '🐱';
     return;
   }
-  if (rigOn || mode !== 'idle' || attentionBusy()) return;
+  if (mode !== 'idle' || attentionBusy()) return;
   if (mood === 'happy' && F.happy) crossfadeTo(F.happy, 350);
   else if (mood === 'normal' && F.idle.length) crossfadeTo(F.idle[0], 350);
 }
@@ -347,179 +339,44 @@ setInterval(() => {
   if (Math.random() < 0.5) say(lines[Math.floor(Math.random() * lines.length)], 'happy');
 }, 60 * 1000);
 
-// ---------- 2D 骨骼（内置猫：尾→身→头 层级变换，持续动画） ----------
-function loadRig() {
-  window.api.getRigParts().then((res) => {
-    if (!res || !res.usable) { disableRig(); return; }
-    const load = (u) => new Promise((resolve) => {
-      const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = () => resolve(null);
-      im.src = u;
-    });
-    Promise.all([load(res.parts.body), load(res.parts.head), load(res.parts.tail), load(res.parts.blink), load(res.parts.ears)]).then(([b, h, t, blink, ears]) => {
-      if (!b || !h || !t) { disableRig(); return; }
-      rig = { body: b, head: h, tail: t, blink: blink || null, ears: ears || null };
-      enableRig();
-    });
-  });
-}
-
-function enableRig() {
-  if (displayMode === 'photo') return;
-  console.log('[rig] enabled');
-  rigOn = true;
-  pet.classList.add('rig-on');
-  startRig();
-}
-
-function disableRig() {
-  console.log('[rig] disabled');
-  rigOn = false;
-  pet.classList.remove('rig-on');
-  if (rigRAF) { cancelAnimationFrame(rigRAF); rigRAF = null; }
-  // 不清画布的话，切回序列帧后 Canvas 上会留一只定格的旧猫
-  if (rctx && rigCanvas) rctx.clearRect(0, 0, rigCanvas.width, rigCanvas.height);
-}
-
-let rigLastDraw = 0;
-function startRig() {
-  if (rigRAF) cancelAnimationFrame(rigRAF);
-  const loop = (now) => {
-    if (!rigOn || !rig) return;
-    // 限流 ~30fps：桌宠尺寸小，30fps 视觉足够，省电
-    if (now - rigLastDraw >= 32) {
-      rigLastDraw = now;
-      drawRig(now / 1000);
-    }
-    rigRAF = requestAnimationFrame(loop);
-  };
-  rigRAF = requestAnimationFrame(loop);
-}
-
-// 参数为可调常量：先用近似值，再按截图微调
-const RIG = {
-  body: { cx: 222, cy: 300, w: 330, h: 205 },
-  head: { nx: 336, ny: 196, w: 190, h: 190 },
-  tail: { rx: 132, ry: 296, w: 150, h: 170, base: 0.32 }
-};
-
-let gaze = { x: 0, y: 0 };
-let lastRigT = 0;
-let tailSpring = { x: 0.32, v: 0 };
-let saccade = { until: 0, nextAt: 0, dx: 0, dy: 0 };
+// ---------- 写实模式下的活气：目光跟随光标 + 摆尾 ----------
+// 骨骼模式已下线：部件锚点是给内置猫写死的坐标，换成用户照片生成的头部图时
+// 头会被画到屁股上（用户反馈）。这里把原本只有骨骼才有的表现搬到写实照片上：
+// 1) 跟着光标看：光标靠近时整只猫微微转向它，目光有落点
+// 2) 摆尾：待机时缓慢的小幅摇动，叠加在照片自身的浮动动画上
+const gaze = { x: 0, y: 0 };
 let gazeTarget = { x: 0, y: 0 };
+let gazeRAF = null;
+let gazeLast = 0;
 
-window.api.onDisplayModeChanged((m) => {
-  displayMode = m === 'rig' ? 'rig' : 'photo';
-  if (displayMode === 'rig') {
-    pet.classList.remove('photo-real');
-    loadRig();
-  } else {
-    disableRig();
-    pet.classList.add('photo-real');
-  }
-});
+function applyGazePose(now) {
+  // 限流 ~30fps：桌宠尺寸小，30fps 视觉足够，省电
+  if (now - gazeLast < 32) return;
+  gazeLast = now;
+  gaze.x = GazeMath.smooth(gaze.x, gazeTarget.x, 0.12);
+  gaze.y = GazeMath.smooth(gaze.y, gazeTarget.y, 0.12);
+  const moving = mode === 'walk' || mode === 'run';
+  const t = now / 1000;
+  // 摆尾：待机慢慢摇，走动时幅度大一点
+  const sway = Math.sin(t * (moving ? 3.4 : 0.8)) * (moving ? 1.5 : 0.85);
+  const turn = sway + gaze.x * 3.4;
+  pet.style.rotate = `${turn.toFixed(2)}deg`;
+  pet.style.translate = `${(gaze.x * 3).toFixed(2)}px ${(gaze.y * -2).toFixed(2)}px`;
+}
+
+function startGazeLoop() {
+  if (gazeRAF) return;
+  const loop = (now) => {
+    applyGazePose(now);
+    gazeRAF = requestAnimationFrame(loop);
+  };
+  gazeRAF = requestAnimationFrame(loop);
+}
 
 window.api.onCursor((p) => {
   gazeTarget = GazeMath.gazeFromOffset(p.x, p.y, 600);   // 普通路过：只目送
   onTeaseCursor(p);                                       // 爪边来回逗：才会扑
 });
-
-let nextBlinkAt = 0;
-let blinkUntil = 0;
-let nextEarAt = 0;
-let earUntil = 0;
-
-function pickHead(t) {
-  if (t > nextBlinkAt) {
-    blinkUntil = t + 0.14;
-    nextBlinkAt = t + 3 + Math.random() * 3;
-  }
-  if (t > nextEarAt) {
-    earUntil = t + 0.8;
-    nextEarAt = t + 8 + Math.random() * 7;
-  }
-  if (rig.blink && t < blinkUntil) return rig.blink;
-  if (rig.ears && t < earUntil) return rig.ears;
-  return rig.head;
-}
-
-function drawHeadWarped(img, cx, cy, w, h, rot, offsets) {
-  const bands = offsets.length;
-  const srcH = img.height / bands;
-  const dstH = h / bands;
-  rctx.save();
-  rctx.translate(cx, cy);
-  rctx.rotate(rot);
-  for (let i = 0; i < bands; i++) {
-    const o = offsets[i];
-    const sy = i * srcH;
-    const sh = Math.min(srcH + 2, img.height - sy);
-    rctx.save();
-    rctx.translate(o.x, o.y);
-    rctx.drawImage(img, 0, sy, img.width, sh, -w / 2, -h + i * dstH, w, dstH + 2);
-    rctx.restore();
-  }
-  rctx.restore();
-}
-
-function drawRig(t) {
-  const W = rigCanvas.width, H = rigCanvas.height;
-  rctx.clearRect(0, 0, W, H);
-  // 视线跟随（指数平滑，避免瞬移）
-  gaze.x = GazeMath.smooth(gaze.x, gazeTarget.x, 0.07);
-  gaze.y = GazeMath.smooth(gaze.y, gazeTarget.y, 0.07);
-  const dt = lastRigT ? Math.min(0.05, Math.max(0.008, t - lastRigT)) : 0.016;
-  lastRigT = t;
-  // 瞳孔微动（saccade）：随机小幅跳跃
-  if (t > saccade.nextAt) saccade = WarpMath.nextSaccade(t);
-  const sacc = t < saccade.until ? saccade : { dx: 0, dy: 0 };
-  const running = mode === 'run';
-  const walking = mode === 'walk' || running;   // 奔跑也是迈步，只是更快
-  const acting = mode === 'act';
-  const gait = running ? 1.8 : 1;               // 奔跑：步频与起伏都更大
-  const bobHz = walking ? 5.5 * gait : 1.3;
-  const bobAmp = walking ? (running ? 9 : 7) : 3;
-  const bob = Math.sin(t * bobHz) * bobAmp;
-  const breath = 1 + (Math.sin(t * 1.15) * 0.014 + Math.sin(t * 0.43 + 1.2) * 0.008);
-  const sway = Math.sin(t * (walking ? 4.2 * gait : 0.8)) * (walking ? 2.4 : 1.1) + gaze.x * 2;
-
-  // 尾巴（底层，绕根部摆动）
-  const tailTarget = RIG.tail.base
-    + Math.sin(t * (walking ? 4.8 * gait : 1.05)) * (walking ? 0.3 : 0.17)
-    + gaze.x * 0.12;
-  tailSpring = WarpMath.stepSpring(tailSpring, tailTarget, dt, walking ? 180 : 90, 14);
-  rctx.save();
-  rctx.translate(RIG.tail.rx, RIG.tail.ry);
-  rctx.rotate(tailSpring.x);
-  rctx.drawImage(rig.tail, -32, -RIG.tail.h + 24, RIG.tail.w, RIG.tail.h);
-  rctx.restore();
-
-  // 身体（呼吸 + 摇摆 + 上下起伏）
-  rctx.save();
-  rctx.translate(RIG.body.cx, RIG.body.cy + bob);
-  rctx.rotate(sway * 0.006);
-  rctx.scale(1, breath);
-  rctx.drawImage(rig.body, -RIG.body.w / 2, -RIG.body.h, RIG.body.w, RIG.body.h);
-  rctx.restore();
-
-  // 头（颈部锚点：点头 + 倾斜 + 跟随呼吸）
-  rctx.save();
-  rctx.translate(
-    RIG.head.nx + sway * 0.5 + gaze.x * (walking ? 8 : 16),
-    RIG.head.ny + bob * 0.85 + gaze.y * (walking ? 5 : 10)
-  );
-  rctx.rotate(
-    Math.sin(t * (walking ? 3.6 : 0.75)) * (walking ? 0.055 : 0.028) + gaze.x * 0.08
-  );
-  rctx.translate(0, Math.sin(t * (walking ? 5.2 * gait : 1.4)) * (walking ? 5 : 2.4));
-  if (acting) rctx.rotate(Math.sin(t * 2.4) * 0.02);
-  // 头部 2×2 网格 warp：跟随视线轻微变形，让头部显得「活」
-  // drawHeadWarped 顶部对齐 -h，补 0.18h 保持与原 drawImage(-h*0.82) 锚点一致
-  drawHeadWarped(pickHead(t), 0, RIG.head.h * 0.18, RIG.head.w, RIG.head.h, 0, WarpMath.bandOffsets(gaze.x, gaze.y));
-  rctx.restore();
-}
 
 // ---------- 鼠标穿透 + 拖拽 ----------
 window.api.setIgnoreMouse(true);
@@ -660,8 +517,6 @@ async function ensurePos() {
 function setWalkFrame(on) {
   clearInterval(walkTimer);
   walkTimer = null;
-  // 骨骼模式也走真实的走路序列帧：位移期间先收起骨骼，停步后由 stopWander 恢复
-  if (on && rigOn) disableRig();
   if (on) {
     pet.classList.add('walking');
     const ws = F.walkSeq;
@@ -688,7 +543,6 @@ function setWalkFrame(on) {
 function setRunFrame(on) {
   clearInterval(runTimer);
   runTimer = null;
-  if (on && rigOn) disableRig();
   if (!on) { pet.classList.remove('running', 'run-seq'); return; }
   pet.classList.remove('walk-seq');
   const walkFrames = (F.walkSeq && F.walkSeq.frames && F.walkSeq.frames.length > 1) ? F.walkSeq.frames : F.walk;
@@ -749,7 +603,7 @@ function stopRun() {
   if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
   clearInterval(runTimer);
   runTimer = null;
-  if (!rigOn && currentForm === 'custom' && F.idle.length) {
+  if (currentForm === 'custom' && F.idle.length) {
     // 先淡回站立帧，等淡完再摘掉 .running：奔跑展示框比站立宽，
     // 立刻摘掉会在淡化中途把跑步帧缩一下，看着像抽一下
     const bk = F.behaviorSeq && F.behaviorSeq.brake;
@@ -770,7 +624,6 @@ function stopRun() {
   } else {
     setRunFrame(false);
   }
-  if (rig && !rigOn && mode === 'idle' && zoomiesLeft <= 0) setTimeout(() => { if (mode === 'idle' && rig && !rigOn) enableRig(); }, 360);
   // 疯跑（zoomies）：猫会突然来回连冲好几趟
   if (zoomiesLeft > 0 && !(vibeOn && vibePhaseState === 'typing')) {
     zoomiesLeft -= 1;
@@ -805,7 +658,6 @@ function playAction(name) {
   interruptOwnLife();
   clearBehaviorTimers();
   mode = 'act';
-  if (rigOn) { disableRig(); }   // 动作使用序列帧
   pet.classList.remove('walking', 'running', 'run-seq', 'walk-seq', 'face-left', ...ACT_CLASSES, ...BEH_CLASSES, ...NAP_CLASSES);
   vibeEl.classList.remove('vibe-sleeping');
   clearProp();
@@ -825,7 +677,6 @@ function playAction(name) {
     if (session !== mySession) return;   // 已被新动作/形态切换取代
     setIdle();
     if (F.idle.length) crossfadeTo(F.idle[0], 450);
-    if (rig) enableRig();          // 动作结束恢复骨骼常动
     scheduleWander();
   }, act.ms);
 }
@@ -971,7 +822,7 @@ function stopWander() {
   if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
   pet.classList.remove('walking');
   const stepIn = wasWalking && !drag ? pose('stepIn') : null;
-  if (!rigOn && currentForm === 'custom' && F.idle.length) {
+  if (currentForm === 'custom' && F.idle.length) {
     // 收步：后腿跟上、四爪落定，再站稳
     if (stepIn) {
       const mySession = session;
@@ -979,7 +830,6 @@ function stopWander() {
       patrolLater(mySession, 240, () => { if (mode === 'idle') crossfadeTo(F.idle[0], 300); });
     } else crossfadeTo(F.idle[0], 350);
   }
-  if (rig && !rigOn && mode === 'idle') enableRig();
   scheduleWander();
 }
 
@@ -1021,7 +871,6 @@ function playBehavior(name) {
   clearBehaviorTimers();
   interruptOwnLife();
   mode = 'act';
-  if (rigOn) disableRig();
   pet.classList.remove('walking', 'running', 'run-seq', 'walk-seq', ...ACT_CLASSES, ...BEH_CLASSES, ...NAP_CLASSES);
   clearProp();
   pet.classList.add('acting', 'beh-' + name);
@@ -1061,7 +910,6 @@ function playBehavior(name) {
     setIdle();
     pet.classList.remove('beh-seq');   // 保留朝向：原地做完一件事不会突然翻个面
     if (F.idle.length) crossfadeTo(F.idle[0], 600);
-    if (rig) enableRig();
     scheduleWander();
   }, pre + body + post);
 }
@@ -1102,7 +950,7 @@ function earUrlFor(kind) {
     const g = F.sequences && F.sequences.groom;
     return g && g.earFrames ? g.earFrames[groomIdx % g.earFrames.length] : null;
   }
-  if (kind === 'idle' && !rigOn) return F.idleEar || null;
+  if (kind === 'idle') return F.idleEar || null;
   return null;
 }
 
@@ -1177,7 +1025,6 @@ function startGroom(opts) {
   clearBehaviorTimers();
   clearAttention();
   mode = 'act';
-  if (rigOn) disableRig();
   pet.classList.remove('walking', 'running', 'run-seq', 'walk-seq', 'face-left', ...ACT_CLASSES, ...BEH_CLASSES, ...NAP_CLASSES, ...WALK_CLASSES, ...TEASE_CLASSES);
   vibeEl.classList.remove('vibe-sleeping');
   clearProp();
@@ -1210,7 +1057,6 @@ function endGroom(mySession) {
   clearAttention();
   setIdle();
   if (F.idle.length) crossfadeTo(F.idle[0], 450);
-  if (rig) enableRig();
   scheduleWander();
 }
 
@@ -1252,7 +1098,6 @@ async function startPatrol() {
   if (Math.abs(edge.x - cur.x) < 40) { scheduleWander(); return; }
   const back = { x: home.x, y: home.y };
   mode = 'patrol';
-  if (rigOn) disableRig();
   pet.classList.toggle('face-left', edge.dir < 0);
   if (pose('alert')) crossfadeTo(pose('alert'), 300);   // 起身站好、竖耳
   pet.classList.add('walk-look');                       // 先望向想去的地方
@@ -1399,7 +1244,6 @@ function startPounce(opts) {
   clearPatrol();
   clearTease();
   mode = 'tease';
-  if (rigOn) disableRig();
   pet.classList.remove('walking', 'running', 'run-seq', 'walk-seq', 'acting', ...ACT_CLASSES, ...BEH_CLASSES, ...NAP_CLASSES);
   pet.classList.toggle('face-left', o.dir < 0);
   const hu = beh('hunt'), lp = beh('leap');
@@ -1454,7 +1298,6 @@ function pounceHit(mySession) {
     pet.classList.remove('face-left', 'posed');
     if (F.idle.length) crossfadeTo(F.idle[0], 380);
     mode = 'idle';
-    if (rig) enableRig();
     scheduleWander();
   });
 }
@@ -1487,7 +1330,6 @@ function pushArrowBack() {
     pet.classList.remove('arrow-push');
     if (session !== mySession) return;
     mode = 'idle';
-    if (rig) enableRig();
     scheduleWander();
   }, 1800);
 }
@@ -1523,7 +1365,6 @@ function enterNap(opts) {
   clearBehaviorTimers();
   interruptOwnLife();
   zoomiesLeft = 0;
-  if (rigOn) disableRig();
   tickNow();
   mode = 'nap';
   napLong = !!o.long;
@@ -1617,7 +1458,7 @@ function wakeFromNap() {
   } else {
     mode = 'idle';
     if (F.idle.length) crossfadeTo(F.idle[0], 450);
-    if (!F.idle.length || !BEHAVIOR_FX.yawn) { if (rig) enableRig(); scheduleWander(); return; }
+    if (!F.idle.length || !BEHAVIOR_FX.yawn) { scheduleWander(); return; }
     after();
   }
 }
@@ -1748,11 +1589,9 @@ window.api.onPetSay((msg) => {
 window.api.onCustomImageChanged(() => {
   bumpSession();
   setIdle();   // setIdle 内已让注意力/巡视/逗猫的旧回调失效
-  disableRig();
-  loadCustomImage();   // 上传形象后 getRigParts 会返回 unusable，保持帧动画
+  loadCustomImage();   // 换图后重新取帧
 });
 window.api.onFeedState((fs) => renderFeedBadge(fs));
-window.api.onRigRefresh(() => loadRig());
 
 // ---------- 真猫的小习惯：眨眼、被摸、受惊、睡姿 ----------
 
@@ -1762,14 +1601,17 @@ function schedulePhotoBlink(ms) {
   blinkTimer = setTimeout(photoBlink, ms != null ? ms : 2800 + Math.random() * 3600);
 }
 function blinkAllowed() {
-  return currentForm === 'custom' && !rigOn && !drag && mode === 'idle' && !attentionBusy() && !document.hidden;
+  return currentForm === 'custom' && !drag && mode === 'idle' && !attentionBusy() && !document.hidden;
 }
 function photoBlink(forceSlow) {
   blinkTimer = null;
   const base = F.idle && F.idle[0];
   const b = pose('blink');
   const h = pose('blinkHalf');
-  if (b && base && blinkAllowed() && activeUrl === base && !fading) {
+  if (!b && base && blinkAllowed() && activeUrl === base && !fading) {
+    // 没有专门的闭眼帧（用户照片/生成形象）：轻轻眯一下眼，别让猫瞪着眼发呆
+    restartClass(pet, 'photo-squint');
+  } else if (b && base && blinkAllowed() && activeUrl === base && !fading) {
     const mySession = session;
     const slow = h && (forceSlow === true || Math.random() < 0.2);
     const steps = slow
@@ -1795,7 +1637,7 @@ function stableUrl() {
 
 // 被摸：在猫身上来回轻抚（不按键）→ 眯眼呼噜 → 蹭手；摸太久会烦，甩甩尾巴
 function onPetHover(e) {
-  if (e.buttons || drag || currentForm !== 'custom' || rigOn || !(e.target && e.target.closest && e.target.closest('#pet'))) {
+  if (e.buttons || drag || currentForm !== 'custom' || !(e.target && e.target.closest && e.target.closest('#pet'))) {
     petLast = null; petAcc = 0; return;
   }
   const now = Date.now();
@@ -1818,7 +1660,6 @@ function startPetted(opts) {
   clearBehaviorTimers();
   interruptOwnLife();
   zoomiesLeft = 0;
-  if (rigOn) disableRig();
   mode = 'pet';
   pet.classList.remove('walking', 'running', 'run-seq', 'walk-seq', 'face-left', 'acting', ...ACT_CLASSES, ...BEH_CLASSES, ...NAP_CLASSES, ...LIFE_CLASSES);
   vibeEl.classList.remove('vibe-sleeping');
@@ -1855,14 +1696,14 @@ function finishPetted(mySession, annoyed) {
   scheduleWander();
 }
 
-// 轻点时压低再抬身。独立的位移和缩放叠加在照片、骨骼或 emoji 自己的动画上。
+// 轻点时压低再抬身。独立的位移和缩放叠加在照片或 emoji 自己的动画上。
 function playTapReaction() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   tapMotion = pet.animate([
-    { offset: 0, translate: '0 0', scale: '1', easing: 'ease-out' },
-    { offset: 0.18, translate: '0 2px', scale: '1.02 0.97', easing: 'ease-out' },
-    { offset: 0.43, translate: '0 -9px', scale: '0.985 1.05', easing: 'ease-in-out' },
-    { offset: 1, translate: '0 0', scale: '1' }
+    { offset: 0, transform: 'translateY(0) scale(1, 1)', easing: 'ease-out' },
+    { offset: 0.18, transform: 'translateY(2px) scale(1.02, 0.97)', easing: 'ease-out' },
+    { offset: 0.43, transform: 'translateY(-9px) scale(0.985, 1.05)', easing: 'ease-in-out' },
+    { offset: 1, transform: 'translateY(0) scale(1)' }
   ], { id: 'pet-tap', duration: 460 });
 }
 
@@ -1880,7 +1721,6 @@ function startStartle() {
   clearBehaviorTimers();
   interruptOwnLife();
   zoomiesLeft = 0;
-  if (rigOn) disableRig();
   mode = 'act';
   pet.classList.remove('walking', 'running', 'run-seq', 'walk-seq', 'face-left', ...ACT_CLASSES, ...BEH_CLASSES, ...NAP_CLASSES, ...LIFE_CLASSES);
   vibeEl.classList.remove('vibe-sleeping');
@@ -1909,7 +1749,6 @@ window.api.getState().then((s) => {
   senseOn = s.senseKeys !== false;
   if (s.keySource) keySource = s.keySource;
   applyVibe(s.vibe);
-  displayMode = s.displayMode === 'rig' ? 'rig' : 'photo';
   applyForm(s.form || 'custom');
   renderFeedBadge(s.feed);
 });
@@ -1921,3 +1760,4 @@ window.api.onSenseKeys((on) => { senseOn = !!on; if (!senseOn) clearAttention();
 window.api.onKeySource((src) => { keySource = src || keySource; });
 scheduleWander();
 schedulePhotoBlink();
+startGazeLoop();
