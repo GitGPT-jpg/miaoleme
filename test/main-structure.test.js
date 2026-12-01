@@ -40,9 +40,32 @@ test('每个 IPC channel 只注册一次', () => {
 });
 
 test('关键通道存在', () => {
-  for (const ch of ['record-rps', 'set-meal-menu', 'feed-water', 'feed-food', 'get-state', 'upload-custom-image']) {
+  for (const ch of ['feed-water', 'feed-food', 'get-state', 'upload-custom-image', 'add-meeting', 'add-ddl', 'pomodoro-start']) {
     assert.match(SRC, new RegExp(`^(?:handle|on)\\('${ch}'`, 'm'), `缺少通道 ${ch}`);
   }
+});
+
+test('与桌宠无关的功能已砍掉（吃饭转盘/小游戏/复盘/食物寿命）', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
+  const panelHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');
+  const panelJs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.js'), 'utf-8');
+  const panelCss = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.css'), 'utf-8');
+  // IPC 通道与前端接口
+  assert.equal(/record-rps|set-meal-menu/.test(SRC), false, '主进程不得再有转盘/小游戏通道');
+  assert.equal(/recordRps|setMealMenu/.test(preload), false, 'preload 不得再暴露转盘/小游戏接口');
+  // 界面与脚本
+  for (const needle of ['page-game', 'page-meal', 'page-review', 'id="wheel"', 'memory-grid', 'reaction-box', 'rps-result', 'meal-custom']) {
+    assert.equal(panelHtml.includes(needle), false, `控制台不该再有 ${needle}`);
+  }
+  assert.equal(/WheelMath|Rps|rps|memory-grid|reaction-box|猜数字|翻牌/.test(panelJs), false, '面板脚本不该再有转盘/小游戏代码');
+  assert.equal(/\.wheel|\.rps|\.memory-grid|\.reaction-box/.test(panelCss), false, '样式不该再有转盘/小游戏样式');
+  // 模块文件一并删除
+  for (const file of ['lib/wheel.js', 'lib/lifebite.js', 'lib/review.js', 'renderer/lifebite.js', 'renderer/review.js', 'renderer/lifebite.css', 'renderer/review.css']) {
+    assert.equal(fs.existsSync(path.join(__dirname, '..', file)), false, `${file} 应已删除`);
+  }
+  // 控制台只留桌宠主线的四个标签
+  const tabs = [...panelHtml.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ['pet', 'remind', 'focus', 'setting'], '控制台应只剩 桌宠/提醒/专注/设置 四个标签');
 });
 
 test('退出路径保留番茄快照（不得调用 stopPomodoro 清空）', () => {

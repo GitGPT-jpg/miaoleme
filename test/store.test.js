@@ -111,30 +111,6 @@ test('默认值对象不被 normalize 结果共享引用污染', () => {
   assert.equal(DEFAULT_STATE.stats.intimacy, 0);
 });
 
-test('自定义吃饭菜单：过滤非法项并保留合法菜单', () => {
-  const s = normalizeState({
-    mealMenus: { lunch: ['黄焖鸡', '', 3, '麻辣烫', '沙拉'], dinner: ['只有一个'] }
-  });
-  assert.deepEqual(s.mealMenus.lunch, ['黄焖鸡', '麻辣烫', '沙拉']);
-  assert.equal(s.mealMenus.dinner, null, '少于 2 项视为未设置');
-  const empty = normalizeState({});
-  assert.deepEqual(empty.mealMenus, { lunch: null, dinner: null });
-});
-
-test('自定义吃饭菜单：数量上限 12 项，单项 20 字', () => {
-  const many = Array.from({ length: 20 }, (_, i) => `菜品${i}`.repeat(10));
-  const s = normalizeState({ mealMenus: { lunch: many } });
-  assert.equal(s.mealMenus.lunch.length, 12);
-  assert.ok(s.mealMenus.lunch.every((x) => x.length <= 20));
-});
-
-test('小游戏战绩：非法值归零、合法值保留', () => {
-  const s = normalizeState({ games: { rps: { win: 3, lose: -1, draw: 'x' } } });
-  assert.deepEqual(s.games.rps, { win: 3, lose: 0, draw: 0 });
-  const empty = normalizeState({});
-  assert.deepEqual(empty.games.rps, { win: 0, lose: 0, draw: 0 });
-});
-
 test('饭点请求日期与稍后提醒时间：归一化', () => {
   const s = normalizeState({ feed: { mealRequestDate: '2026-10-21', mealSnoozeUntil: 12345, mealSlot: 'dinner' } });
   assert.equal(s.feed.mealRequestDate, '2026-10-21');
@@ -226,4 +202,10 @@ test('骨骼模式下线后不再保留 displayMode / rigSourceImage 字段', ()
   const other = normalizeState({ health: { hp: 3 }, displayMode: 'photo' });
   assert.deepEqual(other.health, { hp: 3 }, '别的分支的字段仍要保留');
   assert.equal('displayMode' in other, false, '遗留字段仍要清掉');
+});
+
+test('已砍掉的功能不再留在状态里（吃饭转盘/小游戏）', () => {
+  const s = normalizeState({ mealMenus: { lunch: ['黄焖鸡'] }, games: { rps: { win: 3 } } });
+  assert.equal('mealMenus' in s, false, 'mealMenus 应被清掉');
+  assert.equal('games' in s, false, 'games 应被清掉');
 });

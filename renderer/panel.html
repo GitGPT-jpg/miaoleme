@@ -6,92 +6,135 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>喵了么 · 控制台</title>
   <link rel="stylesheet" href="panel.css" />
-  <link rel="stylesheet" href="lifebite.css" />
-  <link rel="stylesheet" href="review.css" />
 </head>
 <body data-theme="light">
-  <header>
-    <div class="htop">
-      <h1>喵了么 <span>桌宠小助手</span></h1>
-      <button id="theme-toggle" class="icon-btn" title="切换深浅色">🌙</button>
+  <header class="hero">
+    <div class="hero-row">
+      <div class="avatar" id="pet-avatar">🐱</div>
+      <div class="hero-text">
+        <h1>喵了么</h1>
+        <p class="hero-sub" id="pet-status">在桌面上陪着你</p>
+      </div>
+      <button id="theme-toggle" class="icon-btn" title="切换深浅色" aria-label="切换深浅色">🌙</button>
     </div>
-    <div class="stats-strip">
-      <div class="stat"><b id="st-intimacy">0</b><em>亲密度</em></div>
-      <div class="stat"><b id="st-water">0</b><em>喝水</em></div>
-      <div class="stat"><b id="st-pomo">0</b><em>番茄</em></div>
-      <div class="stat"><b id="st-level">Lv.1</b><em>等级</em></div>
+    <div class="stat-row">
+      <div class="chip"><b id="st-intimacy">0</b><span>亲密度</span></div>
+      <div class="chip"><b id="st-water">0</b><span>喝水</span></div>
+      <div class="chip"><b id="st-pomo">0</b><span>番茄</span></div>
+      <div class="chip"><b id="st-level">Lv.1</b><span>等级</span></div>
     </div>
   </header>
 
-  <nav id="tabs">
-    <button class="tab active" data-tab="pet">桌宠</button>
-    <button class="tab" data-tab="remind">提醒</button>
-    <button class="tab" data-tab="focus">专注</button>
-    <button class="tab" data-tab="meal">吃饭</button>
-    <button class="tab" data-tab="review">复盘</button>
-    <button class="tab" data-tab="game">游戏</button>
-    <button class="tab" data-tab="setting">设置</button>
+  <nav id="tabs" role="tablist">
+    <button class="tab active" data-tab="pet" role="tab" aria-selected="true"><i>🐾</i>桌宠</button>
+    <button class="tab" data-tab="remind" role="tab" aria-selected="false"><i>🔔</i>提醒</button>
+    <button class="tab" data-tab="focus" role="tab" aria-selected="false"><i>🍅</i>专注</button>
+    <button class="tab" data-tab="setting" role="tab" aria-selected="false"><i>⚙️</i>设置</button>
   </nav>
 
   <main>
     <!-- 桌宠 -->
     <section class="page active" id="page-pet">
+      <div class="card hero-card">
+        <div class="level-ring" id="level-ring">
+          <div class="level-core">
+            <b id="level-text">Lv.1</b>
+            <span id="level-pct">0%</span>
+          </div>
+        </div>
+        <div class="hero-card-body">
+          <h2>今天想怎么玩？</h2>
+          <p class="hint" id="level-hint">陪它玩、按时喝水、完成番茄钟都会长大~</p>
+          <div class="btn-row">
+            <button id="pet-praise">摸摸它 ❤️</button>
+            <button id="feed-water-btn" class="ghost">💧 喂水</button>
+            <button id="feed-food-btn" class="ghost">🍚 喂猫粮</button>
+          </div>
+          <p class="hint" id="meal-status"></p>
+        </div>
+      </div>
+
       <div class="card">
-        <h2>选择形态</h2>
+        <div class="card-head">
+          <h2>它长什么样</h2>
+          <span class="card-note">换个形象</span>
+        </div>
         <div class="forms">
-          <button class="form-btn" data-form="custom"><span>📷</span>自定义</button>
-          <button class="form-btn" data-form="cat"><span>🐱</span>喵喵</button>
-          <button class="form-btn" data-form="robot"><span>🤖</span>小铁</button>
-          <button class="form-btn" data-form="slime"><span>🟢</span>咕叽</button>
+          <button class="form-btn" data-form="custom"><span>📷</span><em>我的猫</em></button>
+          <button class="form-btn" data-form="cat"><span>🐱</span><em>喵喵</em></button>
+          <button class="form-btn" data-form="robot"><span>🤖</span><em>小铁</em></button>
+          <button class="form-btn" data-form="slime"><span>🟢</span><em>咕叽</em></button>
         </div>
         <div class="upload-row">
           <img id="custom-preview" class="custom-preview" alt="" />
-          <button id="upload-img">上传我的图片（可多选，最多 6 张）</button>
+          <button id="upload-img" class="ghost">上传照片，生成它的样子（最多 6 张）</button>
         </div>
         <p id="gen-status" class="gen-status"></p>
         <div id="gen-progress" class="gen-progress"><div id="gen-progress-fill"></div></div>
-        <div id="gen-actions" class="add-row" style="display:none; margin-top:8px">
+        <div id="gen-actions" class="btn-row" style="display:none">
           <button id="gen-cancel" class="mini">取消生成</button>
           <button id="gen-retry" class="mini">重试失败项</button>
           <button id="gen-goto-config" class="mini">去配置生成服务</button>
         </div>
-        <p class="hint">上传照片后会在后台自动生成 3D 立体形象：先用原图占位，每生成一帧即时替换，面板显示真实进度与成功/失败数量。生成需要把所选图片发送到已配置的生成服务；未配置时仅使用原图。支持 PNG/JPG/GIF/WebP。</p>
+        <p class="hint">生成需要把你选的照片发送到已配置的生成服务；没配置时只用原图。支持 PNG/JPG/GIF/WebP。</p>
       </div>
-      <div class="card center">
-        <h2>养成</h2>
-        <div class="level-bar"><div id="level-fill"></div></div>
-        <p class="hint" id="level-text">多陪伴桌宠、按时喝水、完成番茄钟都会提升等级~</p>
-        <button id="pet-praise">摸摸它 ❤️</button>
-      </div>
-      <div class="card center">
-        <h2>动作</h2>
-        <div class="actions-row">
-          <button class="act-btn" data-act="roll">🙃 打滚</button>
-          <button class="act-btn" data-act="groom">👅 舔毛</button>
-          <button class="act-btn" data-act="eat">🍚 吃猫粮</button>
-          <button class="act-btn" data-act="sleep">😴 睡觉</button>
-          <button class="act-btn" data-act="stretch">🙆 伸懒腰</button>
-          <button class="act-btn" data-act="run">🏃 跑一段</button>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>让它动一动</h2>
+          <span class="card-note">平时它也会自己打滚、舔毛、打盹</span>
         </div>
-        <p class="hint">点一下让桌宠做动作（仅「自定义」3D 形态生效）。平时它也会自己随机打滚、舔毛、干饭、打盹、跑两步~</p>
+        <div class="actions-row">
+          <button class="act-btn" data-act="roll"><i>🙃</i>打滚</button>
+          <button class="act-btn" data-act="groom"><i>👅</i>舔毛</button>
+          <button class="act-btn" data-act="eat"><i>🍚</i>干饭</button>
+          <button class="act-btn" data-act="drink"><i>💧</i>喝水</button>
+          <button class="act-btn" data-act="sleep"><i>😴</i>睡觉</button>
+          <button class="act-btn" data-act="stretch"><i>🙆</i>伸懒腰</button>
+          <button class="act-btn" data-act="run"><i>🏃</i>跑一段</button>
+        </div>
       </div>
     </section>
+
+    <!-- 提醒 -->
     <section class="page" id="page-remind">
       <div class="card">
-        <h2>💧 喝水提醒</h2>
-        <label class="row"><input type="checkbox" id="water-enabled" /><span>开启</span></label>
-        <label class="row"><span>间隔</span><input type="number" id="water-interval" min="5" max="240" step="5" /> 分钟
-          <button id="water-save" class="mini">保存</button></label>
-        <div class="row"><button id="feed-water-btn">💧 喂猫咪喝水</button></div>
+        <div class="card-head">
+          <div>
+            <h2>💧 喝水提醒</h2>
+            <p class="hint">到点它会来讨水，你也别忘了喝</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="water-enabled" /><span></span></label>
+        </div>
+        <div class="row">
+          <span class="row-label">每</span>
+          <input type="number" id="water-interval" min="5" max="240" step="5" />
+          <span class="row-label">分钟提醒一次</span>
+          <button id="water-save" class="mini">保存</button>
+        </div>
       </div>
+
       <div class="card">
-        <h2>🧍 久坐提醒</h2>
-        <label class="row"><input type="checkbox" id="sit-enabled" /><span>开启</span></label>
-        <label class="row"><span>间隔</span><input type="number" id="sit-interval" min="10" max="240" step="10" /> 分钟
-          <button id="sit-save" class="mini">保存</button></label>
+        <div class="card-head">
+          <div>
+            <h2>🧍 久坐提醒</h2>
+            <p class="hint">坐久了它会喊你起来动动</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="sit-enabled" /><span></span></label>
+        </div>
+        <div class="row">
+          <span class="row-label">每</span>
+          <input type="number" id="sit-interval" min="10" max="240" step="10" />
+          <span class="row-label">分钟提醒一次</span>
+          <button id="sit-save" class="mini">保存</button>
+        </div>
       </div>
+
       <div class="card">
-        <h2>📅 会议提醒</h2>
+        <div class="card-head">
+          <h2>📅 会议提醒</h2>
+          <span class="card-note">提前 5 分钟告诉你</span>
+        </div>
         <div class="add-row">
           <input type="text" id="meet-title" placeholder="会议名称" />
           <input type="datetime-local" id="meet-time" />
@@ -99,8 +142,12 @@
         </div>
         <ul class="list" id="meet-list"></ul>
       </div>
+
       <div class="card">
-        <h2>⏰ 工作 DDL</h2>
+        <div class="card-head">
+          <h2>⏰ 工作 DDL</h2>
+          <span class="card-note">到点前提醒你</span>
+        </div>
         <div class="add-row">
           <input type="text" id="ddl-title" placeholder="任务名称" />
           <input type="datetime-local" id="ddl-time" />
@@ -109,113 +156,57 @@
         <ul class="list" id="ddl-list"></ul>
       </div>
     </section>
-    <!-- PLACEHOLDER_PAGES -->
-    <!-- 专注 · 番茄钟 -->
+
+    <!-- 专注 -->
     <section class="page" id="page-focus">
       <div class="card center">
         <h2>🍅 番茄钟</h2>
-        <div class="pomo-ring">
+        <p class="hint">专注的时候它会趴在键盘边陪着你</p>
+        <div class="pomo-ring" id="pomo-ring">
           <div id="pomo-time">25:00</div>
           <div id="pomo-phase" class="hint">准备开始</div>
         </div>
-        <div class="add-row center-row">
-          <label>专注 <input type="number" id="pomo-work" min="1" max="120" /> 分</label>
-          <label>休息 <input type="number" id="pomo-break" min="1" max="60" /> 分</label>
+        <div class="btn-row">
+          <button id="pomo-start">开始专注</button>
+          <button id="pomo-stop" class="ghost">停止</button>
+        </div>
+        <div class="row center-row">
+          <label class="row-label">专注 <input type="number" id="pomo-work" min="1" max="120" /> 分</label>
+          <label class="row-label">休息 <input type="number" id="pomo-break" min="1" max="60" /> 分</label>
           <button id="pomo-cfg-save" class="mini">保存</button>
         </div>
-        <div class="meal-ctrl">
-          <button id="pomo-start">开始专注</button>
-          <button id="pomo-stop" class="mini">停止</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 吃饭转盘 -->
-    <section class="page" id="page-meal">
-      <div class="card center">
-        <h2>🍱 今天吃什么</h2>
-        <div class="wheel-wrap">
-          <div class="pointer">▼</div>
-          <div id="wheel" class="wheel"></div>
-        </div>
-        <div class="meal-ctrl">
-          <select id="meal-type">
-            <option value="lunch">午餐</option>
-            <option value="dinner">晚餐</option>
-          </select>
-          <button id="spin-btn">转！</button>
-        </div>
-        <p id="meal-result" class="result"></p>
-        <div class="meal-ctrl">
-          <button id="feed-food-btn">🍚 喂猫咪吃猫粮</button>
-        </div>
-        <p id="meal-status" class="hint" style="margin-top:2px"></p>
-        <details>
-          <summary>自定义菜单</summary>
-          <textarea id="meal-custom" rows="3" placeholder="用逗号或换行分隔，留空用默认"></textarea>
-          <button id="meal-custom-save" class="mini">应用菜单</button>
-        </details>
-      </div>
-      <div id="lifebite-root"></div>
-    </section>
-
-    <!-- 每日复盘 -->
-    <section class="page" id="page-review">
-      <div id="review-root"></div>
-    </section>
-
-    <!-- 游戏 -->
-    <section class="page" id="page-game">
-      <div class="card center">
-        <h2>✊ 石头剪刀布</h2>
-        <div class="rps">
-          <button data-rps="rock">✊</button>
-          <button data-rps="scissors">✌️</button>
-          <button data-rps="paper">✋</button>
-        </div>
-        <p id="rps-result" class="result"></p>
-        <p class="score">战绩：<span id="rps-score">0 胜 0 负 0 平</span></p>
-      </div>
-      <div class="card center">
-        <h2>🔢 猜数字 (1-100)</h2>
-        <div class="add-row center-row">
-          <input type="number" id="guess-input" min="1" max="100" placeholder="输入猜测" />
-          <button id="guess-btn">猜</button>
-          <button id="guess-reset" class="mini">重开</button>
-        </div>
-        <p id="guess-result" class="result">我想好了一个 1-100 的数字，来猜吧！</p>
-      </div>
-      <div class="card center">
-        <h2>🧠 记忆翻牌</h2>
-        <div id="memory-grid" class="memory-grid"></div>
-        <div class="meal-ctrl">
-          <button id="memory-reset" class="mini">重新开始</button>
-        </div>
-        <p id="memory-result" class="result">翻开配对所有卡片~</p>
-      </div>
-      <div class="card center">
-        <h2>⚡ 反应力测试</h2>
-        <div id="reaction-box" class="reaction-box">点击开始</div>
-        <p id="reaction-result" class="result">等变绿后立刻点击，测测你的手速！</p>
       </div>
     </section>
 
     <!-- 设置 -->
     <section class="page" id="page-setting">
       <div class="card">
-        <h2>🌙 免打扰时段</h2>
-        <label class="row"><input type="checkbox" id="dnd-enabled" /><span>开启（时段内不弹系统通知）</span></label>
-        <label class="row"><span>从</span><input type="time" id="dnd-start" /><span>到</span><input type="time" id="dnd-end" />
-          <button id="dnd-save" class="mini">保存</button></label>
+        <div class="card-head">
+          <div>
+            <h2>🌙 免打扰时段</h2>
+            <p class="hint">这段时间里它不弹系统通知</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="dnd-enabled" /><span></span></label>
+        </div>
+        <div class="row">
+          <span class="row-label">从</span>
+          <input type="time" id="dnd-start" />
+          <span class="row-label">到</span>
+          <input type="time" id="dnd-end" />
+          <button id="dnd-save" class="mini">保存</button>
+        </div>
       </div>
+
       <div class="card">
-        <h2>🧠 图像生成服务</h2>
+        <div class="card-head">
+          <h2>🧠 图像生成服务</h2>
+          <span class="card-note" id="gen-config-state">检测中…</span>
+        </div>
         <div class="add-row">
           <select id="gen-provider">
             <option value="inhouse">Inhouse 兼容接口</option>
             <option value="qianfan">千帆</option>
           </select>
-          <span id="gen-config-state" class="hint" style="margin:0"></span>
         </div>
         <div id="gen-inhouse-fields">
           <div class="add-row">
@@ -234,40 +225,48 @@
             <input type="password" id="gen-qianfan-key" placeholder="API Key（留空表示不修改）" />
           </div>
         </div>
-        <div class="add-row">
+        <div class="btn-row">
           <button id="gen-save">保存配置</button>
-          <button id="gen-test" class="mini">测试连接</button>
+          <button id="gen-test" class="ghost">测试连接</button>
         </div>
         <p id="gen-config-msg" class="gen-status"></p>
-        <p class="hint">配置保存在本机用户目录（权限 600），不会写入安装包或日志。未配置时上传照片只使用原图。</p>
+        <p class="hint">配置只存在本机用户目录（权限 600），不进安装包、不写日志。</p>
       </div>
 
       <div class="card">
-        <h2>⚙️ 通用</h2>
-        <label class="row"><input type="checkbox" id="autolaunch" /><span>开机自动启动</span></label>
-        <label class="row"><input type="checkbox" id="theme-dark" /><span>深色模式</span></label>
-        <label class="row"><input type="checkbox" id="quiet-mode" /><span>安静模式（自动气泡与闲聊静默，手动操作仍有反馈）</span></label>
-        <label class="row"><input type="checkbox" id="vibe-mode" /><span>⌨️ 写代码氛围模式（桌宠陪你敲键盘：爪子跟拍、代码粒子、KPM/连击、霓虹光；只统计按键次数，不读取内容）</span></label>
-        <label class="row"><input type="checkbox" id="sense-keys" /><span>👂 感知键盘（敲键时小猫转耳、抬眼；只在本机内存里统计次数和节奏，不采集字符、键码、窗口或内容）<em id="key-source" class="muted"></em></span></label>
-        <p class="hint">全局快捷键 ⌘/Ctrl + ⇧ + P 可随时呼出/隐藏本控制台。关闭窗口不会退出，程序常驻在菜单栏托盘。</p>
-      </div>
-      <div class="card">
-        <h2>🎬 演示</h2>
-        <div class="add-row"><button id="demo-start">开始一键演示（约 30 秒）</button></div>
-        <p class="hint">按顺序演示：打招呼 → 伸懒腰 → 打滚 → 吃饭转盘 → 喂水/喂粮 → 番茄钟 → 小游戏入口。</p>
+        <div class="card-head"><h2>⚙️ 通用</h2></div>
+        <div class="setting-row">
+          <div class="setting-text"><b>开机自动启动</b><span>开机就把它放上桌面</span></div>
+          <label class="switch"><input type="checkbox" id="autolaunch" /><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text"><b>深色模式</b><span>跟系统或手动切换都行</span></div>
+          <label class="switch"><input type="checkbox" id="theme-dark" /><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text"><b>安静模式</b><span>它不主动冒泡，你动手它还是回应</span></div>
+          <label class="switch"><input type="checkbox" id="quiet-mode" /><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text"><b>⌨️ 写代码氛围模式</b><span>它陪你敲键盘：爪子跟拍、代码粒子、KPM</span></div>
+          <label class="switch"><input type="checkbox" id="vibe-mode" /><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text"><b>👂 感知键盘</b><span>敲键时它转耳抬头；只统计次数，不读取内容<em id="key-source" class="muted"></em></span></div>
+          <label class="switch"><input type="checkbox" id="sense-keys" /><span></span></label>
+        </div>
+        <p class="hint">全局快捷键 ⌘/Ctrl + ⇧ + P 随时呼出/隐藏控制台。关掉窗口不会退出，它常驻在菜单栏托盘。</p>
       </div>
 
       <div class="card">
-        <h2>ℹ️ 关于</h2>
-        <p class="hint">喵了么 · 桌面桌宠小助手 v0.4。喝水/久坐/会议/DDL 提醒、番茄钟、吃饭转盘、小游戏、养成。设置与提醒数据全部本地存储；仅在你上传照片并启用形象生成时，才会把该图片发送到已配置的生成服务。</p>
+        <div class="card-head"><h2>ℹ️ 关于</h2></div>
+        <p class="hint" id="about-text">喵了么 · 桌面桌宠 v0.14.0。上传一张照片，它就变成你的样子；陪它玩、按时喝水、专注工作，一起长大。所有数据只存在本机。</p>
+        <div class="btn-row">
+          <button id="demo-start" class="ghost">看一遍演示</button>
+        </div>
       </div>
     </section>
   </main>
-  <script src="../lib/wheel.js"></script>
-  <script src="../lib/lifebite.js"></script>
-  <script src="../lib/review.js"></script>
-  <script src="lifebite.js"></script>
-  <script src="review.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

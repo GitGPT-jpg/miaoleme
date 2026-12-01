@@ -831,8 +831,10 @@ function createPetWindow() {
 
 function createPanelWindow() {
   panelWin = new BrowserWindow({
-    width: 460,
-    height: 600,
+    width: 480,
+    height: 680,
+    minWidth: 420,
+    minHeight: 560,
     title: '喵了么 · 控制台',
     show: false,
     webPreferences: {
@@ -1069,7 +1071,9 @@ function persistPomo() {
 
 function pomoBroadcast() {
   const remain = Math.max(0, Math.round((pomo.endTs - Date.now()) / 1000));
-  const payload = { active: pomo.active, phase: pomo.phase, remain };
+  // total 给控制台画进度环用：当前这一段本来该有多长
+  const total = (pomo.phase === 'break' ? state.pomodoro.breakMin : state.pomodoro.workMin) * 60;
+  const payload = { active: pomo.active, phase: pomo.phase, remain, total };
   if (panelWin) panelWin.webContents.send('pomodoro-tick', payload);
 }
 
@@ -1200,8 +1204,6 @@ function publicState() {
     senseKeys: state.senseKeys !== false,
     keySource: vibe.keySource,
     stats: state.stats,
-    mealMenus: state.mealMenus,
-    games: state.games,
     meetings: state.meetings,
     ddls: state.ddls,
     genJob: jobSnapshot(genJob) || state.genJob
@@ -1629,22 +1631,6 @@ handle('feed-food', () => { const r = feedFood(); return Object.assign({ ok: tru
 on('snooze', (e, minutes) => { snoozeAll(minutes); });
 
 // 小游戏战绩（只接受 0/1 的增量）
-handle('record-rps', (e, outcome) => {
-  if (!['win', 'lose', 'draw'].includes(outcome)) return publicState();
-  state.games.rps[outcome] += 1;
-  saveState();
-  return publicState();
-});
-
-// 自定义吃饭菜单
-handle('set-meal-menu', (e, slot, items) => {
-  if (slot !== 'lunch' && slot !== 'dinner') return publicState();
-  const arr = Array.isArray(items) ? items.filter((x) => typeof x === 'string').map((x) => x.trim().slice(0, 20)).filter(Boolean).slice(0, 12) : [];
-  state.mealMenus[slot] = arr.length >= 2 ? arr : null;
-  saveState();
-  return publicState();
-});
-
 // 安静模式
 handle('set-quiet', (e, enabled) => {
   state.quiet = !!enabled;
@@ -1751,13 +1737,13 @@ function startDemoSequence() {
   at(300, () => petSay('大家好，我是喵了么，你们的桌面小助手～', 'happy', true));
   at(2500, () => act('stretch'));
   at(6000, () => act('roll'));
-  at(10500, () => { tab('meal'); petSay('午饭吃什么？交给我～', 'happy', true); });
-  at(12000, () => { if (panelWin) panelWin.webContents.send('demo-spin'); });
+  at(10500, () => { tab('pet'); petSay('这就是我啦，好看吗～', 'happy', true); });
+  at(13500, () => act('groom'));
   at(17500, () => feedWater());
   at(19500, () => { feedFood(); });
   at(22500, () => { tab('focus'); petSay('专注时间，我陪你～', 'happy', true); });
   at(23500, () => startPomodoro());
-  at(27000, () => { tab('game'); petSay('演示结束，点我玩小游戏吧！', 'happy', true); });
+  at(27000, () => { tab('pet'); petSay('想我了就点我呀～', 'happy', true); });
   at(32000, () => { clearDemoTimers(); });
 }
 

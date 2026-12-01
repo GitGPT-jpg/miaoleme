@@ -40,11 +40,6 @@ function main() {
       petDaily: { date: today, count: 0 },
       lastPetTs: 0
     }),
-    mealMenus: {
-      lunch: ['黄焖鸡', '麻辣烫', '牛肉面', '寿司', '轻食', '炒饭'],
-      dinner: ['火锅', '烧烤', '炒菜', '饺子', '披萨', '粥']
-    },
-    games: { rps: { win: 5, lose: 3, draw: 2 } },
     feed: Object.assign({}, raw.feed, {
       waterRequest: false,
       mealRequest: false,

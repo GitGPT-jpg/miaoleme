@@ -25,8 +25,6 @@ contextBridge.exposeInMainWorld('api', {
   setSenseKeys: (v) => ipcRenderer.invoke('set-sense-keys', v),
   arrowCaught: () => ipcRenderer.send('arrow-caught'),
   arrowReturned: () => ipcRenderer.send('arrow-returned'),
-  setMealMenu: (slot, items) => ipcRenderer.invoke('set-meal-menu', slot, items),
-  recordRps: (outcome) => ipcRenderer.invoke('record-rps', outcome),
   addMeeting: (payload) => ipcRenderer.invoke('add-meeting', payload),
   removeMeeting: (id) => ipcRenderer.invoke('remove-meeting', id),
   addDdl: (payload) => ipcRenderer.invoke('add-ddl', payload),
