@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const vm = require('node:vm');
 const { ACTION_KEYS } = require('../lib/store');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
@@ -320,6 +321,31 @@ test('渲染层：拖拽/菜单/切换形象会作废注意力、巡视与逗猫
   // 巡视/逗猫的延时回调都校验 session，旧回调自动失效
   assert.match(petFnBody(pet, 'patrolLater'), /session !== mySession/);
   assert.match(petFnBody(pet, 'teaseLater'), /session !== mySession/);
+});
+
+test('渲染层：拖拽锚点尚未拿到时，移动松手不当成轻点', () => {
+  const pet = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.js'), 'utf-8');
+  const calls = [];
+  const initialDrag = { ready: false, moved: false, mx: 20, my: 30 };
+  const state = {
+    drag: { ...initialDrag },
+    pet: { classList: { remove() {} } },
+    noteClick: () => false,
+    playTapReaction: () => calls.push('tap'),
+    say: () => calls.push('bubble'),
+    scheduleWander: () => calls.push('wander')
+  };
+  const release = vm.runInNewContext(`(function endDrag(e) ${petFnBody(pet, 'endDrag')})`, state);
+  release({ button: 2, screenX: 30, screenY: 30 });
+  assert.ok(state.drag, '其他鼠标键松开不能结束左键拖拽');
+  release({ button: 0, screenX: 30, screenY: 30 });
+  assert.deepStrictEqual(calls, ['wander']);
+  assert.strictEqual(state.drag, null);
+
+  calls.length = 0;
+  state.drag = { ...initialDrag };
+  release({ button: 0, screenX: 21, screenY: 30 });
+  assert.deepStrictEqual(calls, ['tap', 'bubble', 'wander']);
 });
 
 test('渲染层：巡视先望后倾再迈步，近边减速并嗅，转身头→肩胯→尾', () => {

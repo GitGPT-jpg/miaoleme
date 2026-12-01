@@ -120,8 +120,11 @@ let petAcc = 0;
 let petLast = null;
 let petState = null;
 let clickTimes = [];
+let tapMotion = null;
 // 拖拽/菜单/喂养/切形象等打断：注意力、巡视、逗猫的旧回调一起失效
 function interruptOwnLife() {
+  tapMotion?.cancel();
+  tapMotion = null;
   clearAttention();
   blinking = false;
   if (petState) clearPetted();
@@ -543,7 +546,8 @@ function beginDrag(e) {
   if (e.button !== 0 || drag) return;
   e.preventDefault();
   const mySession = session;
-  drag = { ready: false, moved: false, mx: e.screenX, my: e.screenY, wx: 0, wy: 0, speed: 0, lt: 0 };
+  const d = { ready: false, moved: false, mx: e.screenX, my: e.screenY, wx: 0, wy: 0, speed: 0, lt: 0 };
+  drag = d;
   mode = 'drag';
   clearBehaviorTimers();
   interruptOwnLife();
@@ -553,20 +557,21 @@ function beginDrag(e) {
   clearProp();
   pet.classList.add('dragging');
   window.api.getWinPos().then((p) => {
-    // 过期初始化：拖拽已结束或形态已切换 → 丢弃
-    if (!drag || session !== mySession) return;
-    drag.wx = p.x; drag.wy = p.y; drag.ready = true;
+    if (drag !== d || session !== mySession) return;
+    d.wx = p.x; d.wy = p.y; d.ready = true;
     cur = { x: p.x, y: p.y };
   });
 }
 
-function endDrag() {
-  if (!drag) return;
+function endDrag(e) {
+  if (!drag || e.button !== 0) return;
   const d = drag;
   drag = null;
   pet.classList.remove('dragging');
   mode = 'idle';
-  if (d.moved && d.ready) {
+  const moved = d.moved || Math.abs(e.screenX - d.mx) + Math.abs(e.screenY - d.my) > 2;
+  if (moved) {
+    if (!d.ready) { scheduleWander(); return; }
     const flung = d.speed > 2.2;   // 被猛甩：px/ms
     window.api.getWinPos().then((p) => {
       cur = { x: p.x, y: p.y };
@@ -581,6 +586,7 @@ function endDrag() {
   } else if (noteClick() && startStartle()) {
     // 连戳三下：吓一跳
   } else {
+    playTapReaction();
     const lines = ['嘿嘿~', '在的在的！', '需要我做点什么吗？', '最喜欢你啦~', '戳我干嘛呀 >_<'];
     say(lines[Math.floor(Math.random() * lines.length)], 'happy');
     scheduleWander();
@@ -590,10 +596,12 @@ function endDrag() {
 pet.addEventListener('mousedown', beginDrag);
 document.addEventListener('mousemove', (e) => {
   if (drag) {
-    if (!drag.ready) return; // 锚点尚未就绪，等 ready 后一次性追上位移
-    const nx = drag.wx + (e.screenX - drag.mx);
-    const ny = drag.wy + (e.screenY - drag.my);
-    if (Math.abs(nx - drag.wx) + Math.abs(ny - drag.wy) > 2) drag.moved = true;
+    const dx = e.screenX - drag.mx;
+    const dy = e.screenY - drag.my;
+    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    if (!drag.ready || !drag.moved) return;
+    const nx = drag.wx + dx;
+    const ny = drag.wy + dy;
     const now = performance.now();
     if (drag.lt) {
       const v = Math.hypot(e.screenX - drag.lx, e.screenY - drag.ly) / Math.max(1, now - drag.lt);
@@ -1845,6 +1853,17 @@ function finishPetted(mySession, annoyed) {
   if (F.idle.length) crossfadeTo(F.idle[0], 480);
   if (Math.random() < 0.5) schedulePhotoBlink(900); // 摸完满足地慢眨一下
   scheduleWander();
+}
+
+// 轻点时压低再抬身。独立的位移和缩放叠加在照片、骨骼或 emoji 自己的动画上。
+function playTapReaction() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  tapMotion = pet.animate([
+    { offset: 0, translate: '0 0', scale: '1', easing: 'ease-out' },
+    { offset: 0.18, translate: '0 2px', scale: '1.02 0.97', easing: 'ease-out' },
+    { offset: 0.43, translate: '0 -9px', scale: '0.985 1.05', easing: 'ease-in-out' },
+    { offset: 1, translate: '0 0', scale: '1' }
+  ], { id: 'pet-tap', duration: 460 });
 }
 
 // 受惊：连戳三下，或被猛甩一下 → 炸一下跳起来，然后抖抖毛恢复体面
