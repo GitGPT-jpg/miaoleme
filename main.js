@@ -6,9 +6,38 @@ const { spawn } = require('child_process');
 const genChildren = new Set();
 
 // 单实例：避免双开导致两只桌宠、重复提醒与并发写状态
+//
+// 锁被强杀后不会自动清理：锁里记的 PID 若被系统复用给别人，Chromium 会误判
+// 「已有实例在跑」，新实例立刻退出——用户只看到双击图标没反应。
+// 所以拿不到锁时先确认锁里的进程是否还活着：死了就清掉陈旧锁再试一次。
+function clearStaleSingletonLock() {
+  try {
+    const ud = app.getPath('userData');
+    const link = path.join(ud, 'SingletonLock');
+    const target = fs.readlinkSync(link);          // 形如 hostname-1234
+    const pid = Number(String(target).split('-').pop());
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+      process.kill(pid, 0);                        // 进程还在：是真的在跑
+      return false;
+    } catch (err) {
+      if (err && err.code === 'EPERM') return false; // 别人的进程，判定不了就别动
+    }
+    for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+      try { fs.unlinkSync(path.join(ud, f)); } catch (e) { /* ignore */ }
+    }
+    console.warn('[singleton] 清理了上次退出留下的陈旧锁（pid ' + pid + '）');
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
-  app.quit();
-  return;
+  if (!clearStaleSingletonLock() || !app.requestSingleInstanceLock()) {
+    app.quit();
+    return;
+  }
 }
 app.on('second-instance', () => { try { openPanel(); } catch (e) { /* not ready yet */ } });
 
