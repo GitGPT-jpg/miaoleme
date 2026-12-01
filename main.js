@@ -92,13 +92,30 @@ function loadState() {
     console.error('[store] 状态文件损坏，已备份到', res.corruptionBackup);
   }
   const st = res.state;
-  // 第一次相遇的时间：老用户用状态文件的创建时间兜底，别让「一起 N 天」从 0 开始
+  // 第一次相遇的时间：老用户取最早那张上传照片/生成帧的时间。
+  // 状态文件是「临时文件 + 改名」写的，每次保存都会换新 inode，birthtime 永远是今天，
+  // 直接用它会让「一起 N 天」永远是 1 天。
   if (!st.stats.firstMetTs) {
-    let born = Date.now();
-    try { born = fs.statSync(STORE_FILE).birthtimeMs || born; } catch (e) { /* ignore */ }
-    st.stats.firstMetTs = born;
+    st.stats.firstMetTs = firstMetGuess();
   }
   return st;
+}
+
+// 猜「第一次相遇」的时刻：最早那张上传照片/生成帧的时间；都没有就用现在
+function firstMetGuess() {
+  try {
+    const dir = path.dirname(STORE_FILE);
+    let oldest = 0;
+    for (const f of fs.readdirSync(dir)) {
+      if (!/^(pet-ref|pet-gen)-.*\.(png|jpg|jpeg)$/i.test(f)) continue;
+      try {
+        const m = fs.statSync(path.join(dir, f)).mtimeMs;
+        if (m && (!oldest || m < oldest)) oldest = m;
+      } catch (e) { /* ignore */ }
+    }
+    if (oldest) return oldest;
+  } catch (e) { /* ignore */ }
+  return Date.now();
 }
 
 function saveState() {
