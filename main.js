@@ -95,8 +95,11 @@ function loadState() {
   // 第一次相遇的时间：老用户取最早那张上传照片/生成帧的时间。
   // 状态文件是「临时文件 + 改名」写的，每次保存都会换新 inode，birthtime 永远是今天，
   // 直接用它会让「一起 N 天」永远是 1 天。
-  if (!st.stats.firstMetTs) {
+  // 只有「按最早照片算出来」的值才算数：早期版本用状态文件的 birthtime，
+  // 而状态文件每次保存都会换 inode → 那个值永远等于今天，得重算。
+  if (!st.stats.firstMetTs || st.stats.firstMetSource !== 'asset') {
     st.stats.firstMetTs = firstMetGuess();
+    st.stats.firstMetSource = 'asset';
   }
   return st;
 }
