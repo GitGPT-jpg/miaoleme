@@ -87,9 +87,11 @@ test('骨骼动画已彻底下线（部件锚点写死，换照片会把头画�
   // 生成任务不再排骨骼部件，少生成 5 个素材
   const genRest = SRC.slice(SRC.indexOf('const GEN_REST = ['), SRC.indexOf('function hasFrameFor'));
   assert.equal(genRest.includes('rig-'), false, 'GEN_REST 里不得再有骨骼部件');
-  // 只允许剩下「清理旧骨骼部件文件」这一处提及
-  const rigMentions = SRC.split('\n').filter((l) => l.includes('rig-') && !/isOldRigPart/.test(l));
-  assert.deepEqual(rigMentions, [], '主进程不得再引用骨骼部件');
+  // 只允许剩下「清理旧骨骼部件文件」这两处提及
+  const cleanupBodies = [extractFunctionBody('removeLegacyRigParts'), extractFunctionBody('cleanupOldGenFiles')];
+  const outside = cleanupBodies.reduce((acc, body) => acc.split(body).join('\n'), SRC)
+    .split('\n').filter((l) => l.includes('rig-') && !/^\s*\/\//.test(l));
+  assert.deepEqual(outside, [], '主进程除清理旧部件外不得再引用骨骼');
 });
 
 test('写实模式接管骨骼的手感：跟着光标看、摆尾、缺闭眼帧就眯眼', () => {

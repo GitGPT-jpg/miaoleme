@@ -722,6 +722,17 @@ function startGenJob(sourcePath, sourceId, only, refs) {
 }
 
 // 只清理应用自己产生且当前未引用的生成文件；不删除用户原始照片
+// 骨骼模式已下线：老版本生成的 pet-rig-*.png 再没人引用，启动时清掉，别一直占着硬盘
+function removeLegacyRigParts() {
+  try {
+    const dir = app.getPath('userData');
+    for (const f of fs.readdirSync(dir)) {
+      if (!/^pet-rig-.*\.png$/.test(f)) continue;
+      try { fs.rmSync(path.join(dir, f), { force: true }); } catch (e) { /* ignore */ }
+    }
+  } catch (e) { /* ignore */ }
+}
+
 function cleanupOldGenFiles() {
   try {
     const keep = new Set(
@@ -1976,6 +1987,7 @@ function keyExistingPoseFrames() {
 
 app.whenReady().then(() => {
   recoverOrphanFrames();
+  removeLegacyRigParts();
   keyExistingPoseFrames();
   createPetWindow();
   createPanelWindow();
