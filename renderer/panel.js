@@ -152,7 +152,11 @@ function setGenStatus(s) {
     genProgEl.classList.remove('show');
   }
 }
-window.api.onGenStatus((s) => setGenStatus(s));
+window.api.onGenStatus((s) => {
+  setGenStatus(s);
+  // 生成/重做完成后刷新画廊：新帧换了，缩略图也要跟着换
+  if (s && (s.state === 'completed' || s.state === 'partial')) renderFrameGallery();
+});
 
 $('gen-cancel').addEventListener('click', async () => { await window.api.cancelGen(); });
 $('gen-goto-config').addEventListener('click', () => { showTab('setting'); window.scrollTo(0, 0); });
@@ -288,6 +292,67 @@ window.api.onPomodoroTick((p) => {
   else if (p.phase === 'work') { phaseEl.textContent = '专注中…'; pomoRing.classList.add('run'); }
   else { phaseEl.textContent = '休息中…'; pomoRing.classList.add('break'); }
 });
+
+// ---------- 动作帧画廊：看得见哪一帧画坏了，并能单独重做 ----------
+const frameGrid = $('frame-grid');
+async function renderFrameGallery() {
+  if (!frameGrid) return;
+  const list = await window.api.getFrameThumbs();
+  if (!list || !list.length) {
+    frameGrid.innerHTML = '<p class="hint">还没有生成动作帧——上传照片后会自动生成。</p>';
+    return;
+  }
+  frameGrid.innerHTML = '';
+  list.forEach((f) => {
+    const cell = document.createElement('div');
+    cell.className = 'frame-cell';
+    if (f.url) {
+      const img = document.createElement('img');
+      img.src = f.url;
+      img.alt = f.label;
+      cell.appendChild(img);
+    } else {
+      const ph = document.createElement('span');
+      ph.className = 'empty-frame';
+      ph.textContent = '·';
+      cell.appendChild(ph);
+    }
+    const name = document.createElement('span');
+    name.className = 'frame-name';
+    name.textContent = f.label;
+    cell.appendChild(name);
+    const redo = document.createElement('button');
+    redo.className = 'redo-frame';
+    redo.textContent = '↻';
+    redo.title = `重做「${f.label}」这一帧`;
+    redo.setAttribute('aria-label', `重做${f.label}这一帧`);
+    redo.addEventListener('click', () => redoFrame(f.key, f.label, redo));
+    cell.appendChild(redo);
+    frameGrid.appendChild(cell);
+  });
+}
+
+async function redoFrame(key, label, btn) {
+  const msg = key === 'run'
+    ? '要重画整组奔跑帧吗？会调用生成服务重新生成 8 帧。'
+    : `要重画「${label}」这一帧吗？会调用生成服务重新生成一张。`;
+  if (!window.confirm(msg)) return;
+  if (btn) btn.disabled = true;
+  const r = await window.api.redoFrame(key);
+  if (r && r.ok) {
+    setGenStatus(Object.assign({ state: 'generating', succeeded: 0, failed: 0 }, r.job || {}));
+    window.api.petSay({ text: '好，我重新画一张~', mood: 'happy' });
+  } else {
+    if (btn) btn.disabled = false;
+    const why = {
+      invalid_pose: '这一帧不支持重做',
+      no_source: '找不到原始照片，先重新上传',
+      unavailable: '还没配置生成服务'
+    };
+    genStatusEl.className = 'gen-status err';
+    genStatusEl.textContent = '⚠️ ' + (why[r && r.error] || '重做失败');
+  }
+}
 
 // ---------- 主题 ----------
 function applyTheme(theme) {
@@ -506,6 +571,7 @@ async function init() {
   const s = await window.api.getState();
   renderAll(s);
   loadCustomPreview();
+  renderFrameGallery();
   if (s.genJob) setGenStatus(s.genJob); else refreshGenJob();
   loadGenConfig();
 }

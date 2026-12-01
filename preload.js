@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('api', {
   testGenConfig: () => ipcRenderer.invoke('test-gen-config'),
   cancelGen: () => ipcRenderer.invoke('cancel-gen'),
   retryGen: () => ipcRenderer.invoke('retry-gen'),
+  redoFrame: (pose) => ipcRenderer.invoke('redo-frame', pose),
+  getFrameThumbs: () => ipcRenderer.invoke('get-frame-thumbs'),
   setWater: (cfg) => ipcRenderer.invoke('set-water', cfg),
   setSit: (cfg) => ipcRenderer.invoke('set-sit', cfg),
   setDnd: (cfg) => ipcRenderer.invoke('set-dnd', cfg),

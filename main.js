@@ -32,7 +32,7 @@ app.on('second-instance', () => { try { openPanel(); } catch (e) { /* not ready 
 
 const STORE_FILE = path.join(app.getPath('userData'), 'zerobreak-store.json');
 
-const { normalizeState, readState } = require('./lib/store');
+const { normalizeState, readState, ACTION_KEYS } = require('./lib/store');
 const { mealSlotAt, mealEligible, inDndWindow, meetingNotice, ddlNotice, clearMarks, dateKey, feedPlan } = require('./lib/schedule');
 const feedDomain = require('./lib/feed');
 const { sniffImageType, planUploadCopies, sniffImageTypeOfFile } = require('./lib/upload');
@@ -41,7 +41,7 @@ const { classifyGenError, validateImageBuffer, deriveJobStatus, extractImageBase
 const { createGenJob } = require('./lib/genjob');
 const { clampToArea, isInsideAnyDisplay } = require('./lib/geometry');
 const { restorePomodoro, pomoSnapshot } = require('./lib/pomodoro');
-const { buildBundledSequences, ACTION_META, WALK } = require('./lib/sequences');
+const { buildBundledSequences, ACTION_META, WALK, earName } = require('./lib/sequences');
 const arrowDomain = require('./lib/arrow');
 const { alphaBBox, alphaStats, heightScale, seqCanvas, seqPlacements, needsKeying, keyOutBackground } = require('./lib/frameNorm');
 const { pickOrphanFrames, planRecovery, frameTs, shouldRestoreRunSeq } = require('./lib/recover');
@@ -77,19 +77,59 @@ function saveState() {
 
 let state = loadState();
 
+// ---------- 自定义形象的帧清单 ----------
+// 面板要能一眼看出「哪一帧画坏了」：给每帧一个名字 + 缩略图 + 重做入口。
+const FRAME_LABELS = {
+  idle: '站立', walk: '行走', roll: '打滚', groom: '舔毛',
+  eat: '吃饭', drink: '喝水', sleep: '睡觉', stretch: '伸懒腰', run: '奔跑'
+};
+const REDO_POSES = new Set(['idle', 'walk', ...ACTION_KEYS, 'run']);
+
+// 当前某一帧的文件路径（run 表示整组奔跑序列）
+function frameFileOf(key) {
+  if (key === 'idle') return state.customGenIdle || null;
+  if (key === 'walk') return state.customGenWalk || null;
+  if (key === 'run') return (state.customGenRunSeq || []).filter(Boolean)[0] || null;
+  const actions = state.customGenActions || {};
+  return actions[key] || null;
+}
+
+// 摘掉某一帧的引用（文件另行删除）
+function forgetFrame(key) {
+  if (key === 'idle') state.customGenIdle = null;
+  else if (key === 'walk') state.customGenWalk = null;
+  else if (key === 'run') state.customGenRunSeq = [];
+  else state.customGenActions = Object.assign({}, state.customGenActions || {}, { [key]: null });
+}
+
+// 自定义形象有哪些帧（面板据此渲染画廊）
+function customFrameList() {
+  const out = [];
+  const add = (key, has) => out.push({ key, label: FRAME_LABELS[key] || key, has: !!has });
+  add('idle', state.customGenIdle && fs.existsSync(state.customGenIdle));
+  add('walk', state.customGenWalk && fs.existsSync(state.customGenWalk));
+  ACTION_KEYS.forEach((k) => {
+    const p = state.customGenActions && state.customGenActions[k];
+    add(k, p && fs.existsSync(p));
+  });
+  const seq = (state.customGenRunSeq || []).filter((p) => p && fs.existsSync(p));
+  add('run', seq.length > 0);
+  return out;
+}
+
 // ---------- 自定义图片 ----------
 const BUNDLED_IDLE = path.join(__dirname, 'assets', 'cat-3d-idle.png');
 const BUNDLED_WALK = path.join(__dirname, 'assets', 'cat-3d-walk.png');
 const BUNDLED_SIT = path.join(__dirname, 'assets', 'cat-3d-sit.png');
 const BUNDLED_WALK2 = path.join(__dirname, 'assets', 'cat-3d-walk2.png');
 const BUNDLED_HAPPY = path.join(__dirname, 'assets', 'cat-3d-happy.png');
+// 动作首帧：和 cat-3d-idle 同一套插画（同一只猫），别再混旧的 3D 渲染风格
 const BUNDLED_ACTIONS = {
-  roll:  path.join(__dirname, 'assets', 'cat-3d-roll.png'),
-  groom: path.join(__dirname, 'assets', 'cat-3d-groom.png'),
-  eat:   path.join(__dirname, 'assets', 'cat-3d-eat.png'),
-  sleep: path.join(__dirname, 'assets', 'cat-3d-sleep.png'),
-  // 第二张睡姿只在 sequences 的 sleep 序列里用；放进 actions 没人读，白占 110KB payload
-  drink: path.join(__dirname, 'assets', 'cat-3d-drink.png')
+  roll:  path.join(__dirname, 'assets', 'act-bl01.png'),
+  groom: path.join(__dirname, 'assets', 'act-gr01.png'),
+  eat:   path.join(__dirname, 'assets', 'act-ea01.png'),
+  sleep: path.join(__dirname, 'assets', 'act-sit-down.png'),
+  drink: path.join(__dirname, 'assets', 'act-dr01.png')
 };
 
 const dataUrlCache = new Map(); // key: path|mtime|size -> dataURL
@@ -205,7 +245,7 @@ function customFrames() {
     walk,
     walkAlt: fileToDataUrl(BUNDLED_WALK2) || walk,
     happy: fileToDataUrl(BUNDLED_HAPPY) || idle,
-    idleEar: fileToDataUrl(path.join(__dirname, 'assets', 'cat-3d-idle-ear.png')) || null,
+    idleEar: fileToDataUrl(path.join(__dirname, 'assets', earName('cat-3d-idle.png'))) || null,
     actions,
     meta: ACTION_META,
     sequences: seq.actions,
@@ -1204,6 +1244,7 @@ function publicState() {
     senseKeys: state.senseKeys !== false,
     keySource: vibe.keySource,
     stats: state.stats,
+    customFrames: customFrameList(),
     meetings: state.meetings,
     ddls: state.ddls,
     genJob: jobSnapshot(genJob) || state.genJob
@@ -1492,6 +1533,47 @@ function retryMissingFrames() {
   return { ok: true, job: jobSnapshot(job) };
 }
 handle('retry-gen', () => retryMissingFrames());
+
+// 帧缩略图：120px 宽，够看清画没画歪，又不至于把面板撑爆
+handle('get-frame-thumbs', () => {
+  const out = [];
+  const push = (key, file) => {
+    if (!file || !fs.existsSync(file)) return;
+    let url = null;
+    try {
+      const img = nativeImage.createFromPath(file);
+      if (!img.isEmpty()) url = img.resize({ width: 120 }).toDataURL();
+    } catch (e) { /* ignore */ }
+    out.push({ key, label: FRAME_LABELS[key] || key, url });
+  };
+  push('idle', state.customGenIdle);
+  push('walk', state.customGenWalk);
+  ACTION_KEYS.forEach((k) => push(k, (state.customGenActions || {})[k]));
+  (state.customGenRunSeq || []).filter(Boolean).forEach((f) => push('run', f));
+  return out;
+});
+
+// 重做某一帧：先摘掉旧帧（否则生成任务会认为「已经有了」而跳过），再单独重画
+handle('redo-frame', (e, poseName) => {
+  const key = String(poseName || '');
+  if (!REDO_POSES.has(key)) return { ok: false, error: 'invalid_pose' };
+  const src = state.customImage;
+  if (!src || !fs.existsSync(src)) return { ok: false, error: 'no_source' };
+  if (!genAvailable()) return { ok: false, error: 'unavailable' };
+  // 奔跑序列是一整组（统一比例才能归一化），重做就整组换掉
+  const targets = key === 'run' ? RUN_KEYS.slice() : [key];
+  for (const k of targets) {
+    const file = frameFileOf(k);
+    if (file) { try { fs.rmSync(file, { force: true }); } catch (err) { /* ignore */ } }
+  }
+  if (key === 'run') state.customGenRunSeq = [];
+  else forgetFrame(key);
+  saveState();
+  dataUrlCache.clear();
+  broadcastCustomImage();
+  const job = startGenJob(src, `redo-${key}-${Date.now()}`, targets);
+  return { ok: true, job: jobSnapshot(job) };
+});
 
 handle('set-water', (e, cfg) => {
   const c = cfg || {};

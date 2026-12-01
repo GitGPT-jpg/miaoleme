@@ -347,6 +347,28 @@ test('渲染层：拖拽/菜单/切换形象会作废注意力、巡视与逗猫
   assert.match(petFnBody(pet, 'teaseLater'), /session !== mySession/);
 });
 
+test('动作帧画廊：控制台能看帧、能单独重做', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
+  const panelHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');
+  const panelJs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.js'), 'utf-8');
+  const panelCss = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.css'), 'utf-8');
+  // 主进程：帧清单 + 缩略图 + 重做接口
+  assert.match(SRC, /handle\('get-frame-thumbs'/, '要有缩略图接口');
+  assert.match(SRC, /handle\('redo-frame'/, '要有重做接口');
+  assert.match(SRC, /REDO_POSES = new Set\(\[/, '重做要有白名单');
+  assert.match(SRC, /forgetFrame\(key\)/, '重做前要先摘掉旧帧引用，否则会被当成「已有」跳过');
+  assert.match(SRC, /startGenJob\(src, `redo-/, '重做要走生成任务');
+  // preload 暴露
+  assert.match(preload, /redoFrame:/, 'preload 要暴露 redoFrame');
+  assert.match(preload, /getFrameThumbs:/, 'preload 要暴露 getFrameThumbs');
+  // 控制台有画廊与重做按钮
+  assert.match(panelHtml, /id="frame-grid"/, '桌宠页要有帧画廊');
+  assert.match(panelJs, /renderFrameGallery/, '要有渲染画廊的逻辑');
+  assert.match(panelJs, /window\.api\.redoFrame\(key\)/, '重做按钮要调 redoFrame');
+  assert.match(panelCss, /\.frame-grid/, '画廊要有样式');
+  assert.match(panelCss, /\.redo-frame/, '重做按钮要有样式');
+});
+
 test('渲染层：拖拽锚点尚未拿到时，移动松手不当成轻点', () => {
   const pet = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.js'), 'utf-8');
   const calls = [];

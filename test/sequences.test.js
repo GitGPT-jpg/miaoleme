@@ -30,14 +30,14 @@ test('内置序列：每帧都取到 dataURL，缺帧自动跳过', () => {
   assert.equal(seq.walk.frames.length, 8, '走路八帧：四条腿交替');
   const oldWalk = buildBundledSequences((f) => (f === 'act-w05.png' ? null : 'data:' + f));
   assert.equal(oldWalk.walk.frames.length, 4, '新走路帧不全时回退旧四帧');
-  assert.equal(seq.actions.roll.frames.length, 5, '打滚五帧');
-  assert.equal(seq.actions.groom.frames.length, 4);
-  assert.equal(seq.actions.eat.frames.length, 4);
-  assert.equal(seq.actions.drink.frames.length, 4);
-  assert.equal(seq.actions.sleep.frames.length, 2);
+  assert.equal(seq.actions.roll.frames.length, 5, '打滚五帧（仰躺翻肚皮）');
+  assert.equal(seq.actions.groom.frames.length, 6, '舔毛六帧');
+  assert.equal(seq.actions.eat.frames.length, 6);
+  assert.equal(seq.actions.drink.frames.length, 6);
+  assert.equal(seq.actions.sleep.frames.length, 5, '睡觉：先坐下再趴下蜷起');
   assert.equal(seq.actions.stretch.frames.length, 4, "伸懒腰从前爪探出开始");
-  const partial = buildBundledSequences((f) => (f === 'act-roll-3.png' ? null : 'x:' + f));
-  assert.equal(partial.actions.roll.frames.length, 4, '缺失帧被跳过');
+  const partial = buildBundledSequences((f) => (f === 'act-bl02.png' ? null : 'x:' + f));
+  assert.equal(partial.actions.roll.frames.length, 3, '缺失帧被跳过');
 });
 
 test('frameIndices：循环播放且数量与总时长匹配', () => {
@@ -47,26 +47,38 @@ test('frameIndices：循环播放且数量与总时长匹配', () => {
   assert.deepEqual(frameIndices(1000, 0, 4), [0]);
 });
 
-test('舔毛转耳帧：与原帧一一对应，缺任一变体整组不给', () => {
-  const full = buildBundledSequences((f) => 'data:' + f);
-  const g = full.actions.groom;
-  assert.equal(g.earFrames.length, g.frames.length);
-  g.frames.forEach((u, i) => assert.equal(g.earFrames[i], u.replace(/\.png$/, '-ear.png')));
-  const noEar = buildBundledSequences((f) => (f === 'act-groom-3-ear.png' ? null : 'data:' + f));
-  assert.equal(noEar.actions.groom.earFrames, undefined, '缺一张就不给，免得帧序错位');
-});
-
-test('内置转耳素材都在仓库里，并与原帧同尺寸', () => {
+test('待机转耳素材在仓库里，且与待机帧同尺寸', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const { GROOM_FILES, earName } = require('../lib/sequences');
+  const { earName } = require('../lib/sequences');
   const size = (p) => { const b = fs.readFileSync(p); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
-  for (const f of [...GROOM_FILES, 'cat-3d-idle.png']) {
-    const a = path.join(__dirname, '..', 'assets', f);
-    const e = path.join(__dirname, '..', 'assets', earName(f));
-    assert.ok(fs.existsSync(e), earName(f));
-    assert.deepEqual(size(e), size(a), `${f} 尺寸一致`);
-  }
+  const base = 'cat-3d-idle.png';
+  const a = path.join(__dirname, '..', 'assets', base);
+  const e = path.join(__dirname, '..', 'assets', earName(base));
+  assert.ok(fs.existsSync(e), earName(base));
+  assert.deepEqual(size(e), size(a), '转耳帧与待机帧尺寸一致');
+});
+
+test('动作帧必须与待机母版同一画布（换猫/跳尺寸的回归）', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { buildBundledSequences } = require('../lib/sequences');
+  const assets = path.join(__dirname, '..', 'assets');
+  const size = (f) => {
+    const b = fs.readFileSync(path.join(assets, f));
+    return [b.readUInt32BE(16), b.readUInt32BE(20)];   // PNG IHDR 的宽高
+  };
+  const all = buildBundledSequences((f) => (fs.existsSync(path.join(assets, f)) ? 'data:' + f : null));
+  // 动作帧：每帧都得是母版画布（宽 360、高 270–290），否则播起来猫会忽大忽小
+  Object.entries(all.actions).forEach(([name, seq]) => {
+    assert.ok(seq.frames.length >= 3, `${name} 至少有 3 帧`);
+    seq.frames.forEach((url) => {
+      const f = url.replace('data:', '');
+      const s = size(f);
+      assert.strictEqual(s[0], 360, `${name} 的 ${f} 宽度 ${s[0]} 不是 360`);
+      assert.ok(s[1] >= 270 && s[1] <= 290, `${name} 的 ${f} 高度 ${s[1]} 超出母版画布`);
+    });
+  });
 });
 
 test('行为真帧：整条序列齐备才给，缺一帧整条跳过；姿态按文件逐个给', () => {
@@ -104,7 +116,6 @@ test('行为与姿态素材都在仓库里，尺寸与母版画布一致、脚�
   Object.values(BEHAVIOR_FILES).forEach((b) => b.files.forEach((f) => files.add(f)));
   files.forEach((f) => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', f)), f);
-    if (f.startsWith('act-stretch-')) return;               // 旧伸懒腰帧另有画布，由动作播放器按 contain 适配
     const buf = fs.readFileSync(path.join(__dirname, '..', 'assets', f));
     assert.strictEqual(buf.readUInt32BE(16), 360, f + ' 宽');
     assert.ok(buf.readUInt32BE(20) >= 270 && buf.readUInt32BE(20) <= 290, f + ' 高');

@@ -271,6 +271,31 @@ body[data-theme="dark"] .gen-status.err { color: #ff9b9b; }
   transition: width .35s ease;
 }
 
+/* ---------- 动作帧画廊 ---------- */
+.frame-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.frame-cell {
+  position: relative;
+  background: var(--soft); border-radius: 12px; overflow: hidden;
+  aspect-ratio: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.frame-cell img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.frame-cell .empty-frame { font-size: 20px; opacity: .35; }
+.frame-cell .frame-name {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  font-size: 10.5px; text-align: center; padding: 3px 0 4px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .55));
+  color: #fff;
+}
+.frame-cell .redo-frame {
+  position: absolute; top: 3px; right: 3px;
+  width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .45); color: #fff; font-size: 12px;
+  line-height: 1; box-shadow: none;
+}
+.frame-cell .redo-frame:hover { background: var(--brand); }
+.frame-cell .redo-frame:disabled { opacity: .5; }
+
 /* ---------- 动作 ---------- */
 .actions-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .act-btn {
