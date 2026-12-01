@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('api', {
   addDdl: (payload) => ipcRenderer.invoke('add-ddl', payload),
   removeDdl: (id) => ipcRenderer.invoke('remove-ddl', id),
   addIntimacy: (n) => ipcRenderer.invoke('add-intimacy', n),
+  playWithPet: () => ipcRenderer.invoke('play-with-pet'),
   drinkWater: () => ipcRenderer.invoke('drink-water'),
   feedWater: () => ipcRenderer.invoke('feed-water'),
   feedFood: () => ipcRenderer.invoke('feed-food'),

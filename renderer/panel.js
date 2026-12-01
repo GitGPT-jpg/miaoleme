@@ -393,6 +393,45 @@ function renderSelfActions(list) {
   box.appendChild(chips);
 }
 
+// ---------- 你们的相处：阶段、里程碑、陪伴天数 ----------
+function renderBond(s) {
+  const stage = s.intimacy || null;
+  const stageName = $('st-intimacy-stage');
+  if (stageName && stage) stageName.textContent = stage.name;
+  const days = $('bond-days');
+  if (days) days.textContent = `一起 ${s.daysTogether || 1} 天`;
+  const stageLine = $('bond-stage');
+  if (stageLine && stage) {
+    const next = stage.next
+      ? `再攒 ${stage.next.need} 点亲密度，它就是「${stage.next.name}」的猫了。`
+      : '你们已经是最好的朋友了。';
+    stageLine.textContent = `${stage.tagline} ${next}`;
+  }
+  const list = $('milestone-list');
+  if (list) {
+    list.innerHTML = '';
+    (s.milestones || []).forEach((m) => {
+      const chip = document.createElement('span');
+      chip.className = 'milestone' + (m.done ? ' done' : '');
+      const tick = document.createElement('span');
+      tick.className = 'tick';
+      tick.textContent = m.done ? '✓' : '○';
+      chip.appendChild(tick);
+      chip.appendChild(document.createTextNode(m.label));
+      list.appendChild(chip);
+    });
+  }
+  const next = $('next-milestone');
+  if (next) {
+    const m = s.nextMilestone;
+    if (!m) {
+      next.innerHTML = '<span>所有里程碑都达成了 🎉</span>';
+    } else {
+      next.innerHTML = `<span>下一个：${escapeHtml(m.label)}（${m.current}/${m.total}）</span><div class="bar"><i style="width:${m.pct}%"></i></div>`;
+    }
+  }
+}
+
 // ---------- 主题 ----------
 function applyTheme(theme) {
   document.body.setAttribute('data-theme', theme);
@@ -430,8 +469,28 @@ function renderStats(stats) {
 $('pet-praise').addEventListener('click', async () => {
   const stats = await window.api.addIntimacy(1);
   renderStats(stats);
-  window.api.petSay({ text: '好舒服~ 最喜欢你啦！', mood: 'happy' });
+  // 反应文案由主进程按亲密度给（生疏时躲一下，熟了就黏上来），这里不再自己写死
+  refreshBond();
 });
+
+// 陪它玩：它自己挑一个动作演给你看，亲密度 +1
+$('pet-play').addEventListener('click', async () => {
+  const r = await window.api.playWithPet();
+  if (r && r.ok) {
+    renderStats(r.stats);
+    flash($('pet-play'), '它来啦！');
+    refreshBond();
+  } else {
+    flash($('pet-play'), r && r.error === 'too_soon' ? '它还没缓过来' : '暂时不能玩');
+  }
+});
+
+// 亲密度面板刷新（阶段/里程碑/天数都从主进程拿）
+async function refreshBond() {
+  const s = await window.api.getState();
+  renderBond(s);
+  renderStats(s.stats);
+}
 
 // ---------- 免打扰 ----------
 const dndEnabled = $('dnd-enabled');
@@ -590,6 +649,7 @@ function renderAll(s) {
   renderPetStatus(s);
   renderActionList(s.actionList);
   renderSelfActions(s.selfActions);
+  renderBond(s);
 }
 
 // 桌宠当前在干嘛：喂粮请求 / 免打扰 / 番茄钟，用一句话交代

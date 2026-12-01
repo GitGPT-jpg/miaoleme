@@ -367,6 +367,30 @@ test('动作清单统一：按钮/画廊/自发行为用同一份，且上传上
   assert.match(SRC, /list = base\.slice\(start, start \+ GEN_MAX_REFS\)/, '参考图要轮换窗口');
 });
 
+test('亲密度有后果：阶段下发、里程碑可见、陪玩与摸它都有反馈', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
+  const panelHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');
+  const panelJs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.js'), 'utf-8');
+  const petJs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'pet.js'), 'utf-8');
+  // 主进程：阶段/里程碑下发 + 陪玩 + 阶段提升播报
+  assert.match(SRC, /intimacy: intimacyDomain\.stageOf\(state\.stats\.intimacy\)/, '要下发亲密度阶段');
+  assert.match(SRC, /milestones: intimacyDomain\.milestoneState/, '要下发里程碑');
+  assert.match(SRC, /daysTogether: intimacyDomain\.daysTogether/, '要下发陪伴天数');
+  assert.match(SRC, /handle\('play-with-pet'/, '要有陪它玩的通道');
+  assert.match(SRC, /announceMilestones\(\)/, '里程碑达成要播报');
+  assert.match(SRC, /intimacyDomain\.petReaction/, '摸它的反应要随亲密度变');
+  assert.match(preload, /playWithPet:/, 'preload 要暴露陪玩');
+  // 控制台：阶段徽标、相处卡片、里程碑列表
+  assert.match(panelHtml, /id="st-intimacy-stage"/, '头部要显示亲密度阶段');
+  assert.match(panelHtml, /id="milestone-list"/, '要有里程碑列表');
+  assert.match(panelHtml, /id="bond-days"/, '要显示一起多少天');
+  assert.match(panelHtml, /id="pet-play"/, '要有陪它玩按钮');
+  assert.match(panelJs, /renderBond\(s\)/, '控制台要渲染相处面板');
+  // 桌宠：亲密度进入行为选择
+  assert.match(petJs, /intimacy/, '桌宠要拿到亲密度');
+  assert.match(petJs, /sinceWakeMs: Date\.now\(\) - lastWakeAt, intimacy/, '亲密度要参与自发行为挑选');
+});
+
 test('动作帧画廊：控制台能看帧、能单独重做', () => {
   const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
   const panelHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');

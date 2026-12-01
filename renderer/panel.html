@@ -18,7 +18,7 @@
       <button id="theme-toggle" class="icon-btn" title="切换深浅色" aria-label="切换深浅色">🌙</button>
     </div>
     <div class="stat-row">
-      <div class="chip"><b id="st-intimacy">0</b><span>亲密度</span></div>
+      <div class="chip"><b id="st-intimacy">0</b><span id="st-intimacy-stage">刚认识</span></div>
       <div class="chip"><b id="st-water">0</b><span>喝水</span></div>
       <div class="chip"><b id="st-pomo">0</b><span>番茄</span></div>
       <div class="chip"><b id="st-level">Lv.1</b><span>等级</span></div>
@@ -47,11 +47,22 @@
           <p class="hint" id="level-hint">陪它玩、按时喝水、完成番茄钟都会长大~</p>
           <div class="btn-row">
             <button id="pet-praise">摸摸它 ❤️</button>
+            <button id="pet-play" class="ghost">🎾 陪它玩</button>
             <button id="feed-water-btn" class="ghost">💧 喂水</button>
             <button id="feed-food-btn" class="ghost">🍚 喂猫粮</button>
           </div>
           <p class="hint" id="meal-status"></p>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>你们的相处</h2>
+          <span class="card-note" id="bond-days">一起 1 天</span>
+        </div>
+        <p class="hint" id="bond-stage">它还在悄悄打量你。</p>
+        <div class="milestone-list" id="milestone-list"></div>
+        <div class="next-milestone" id="next-milestone"></div>
       </div>
 
       <div class="card">
@@ -264,7 +275,7 @@
 
       <div class="card">
         <div class="card-head"><h2>ℹ️ 关于</h2></div>
-        <p class="hint" id="about-text">喵了么 · 桌面桌宠 v0.14.2。上传一张照片，它就变成你的样子；陪它玩、按时喝水、专注工作，一起长大。所有数据只存在本机。</p>
+        <p class="hint" id="about-text">喵了么 · 桌面桌宠 v0.15.0。上传一张照片，它就变成你的样子；陪它玩、按时喝水、专注工作，一起长大。所有数据只存在本机。</p>
         <div class="btn-row">
           <button id="demo-start" class="ghost">看一遍演示</button>
         </div>

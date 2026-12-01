@@ -84,13 +84,21 @@ const {
   RUN_TASKS: GEN_RUN_TASKS
 } = require('./lib/prompts');
 const { analyzeFrame } = require('./lib/frameQuality');
+const intimacyDomain = require('./lib/intimacy');
 
 function loadState() {
   const res = readState(STORE_FILE);
   if (res.corruptionBackup) {
     console.error('[store] 状态文件损坏，已备份到', res.corruptionBackup);
   }
-  return res.state;
+  const st = res.state;
+  // 第一次相遇的时间：老用户用状态文件的创建时间兜底，别让「一起 N 天」从 0 开始
+  if (!st.stats.firstMetTs) {
+    let born = Date.now();
+    try { born = fs.statSync(STORE_FILE).birthtimeMs || born; } catch (e) { /* ignore */ }
+    st.stats.firstMetTs = born;
+  }
+  return st;
 }
 
 function saveState() {
@@ -1287,6 +1295,11 @@ function publicState() {
     senseKeys: state.senseKeys !== false,
     keySource: vibe.keySource,
     stats: state.stats,
+    intimacy: intimacyDomain.stageOf(state.stats.intimacy),
+    level: intimacyDomain.levelProgress(state.stats),
+    milestones: intimacyDomain.milestoneState(state.stats),
+    nextMilestone: intimacyDomain.nextMilestone(state.stats),
+    daysTogether: intimacyDomain.daysTogether(state.stats),
     customFrames: customFrameList(),
     actionList: ACTION_KEYS.concat(['run']).map((k) => ({ key: k, label: ACTION_LABELS[k] || k })),
     selfActions: SELF_ACTION_KEYS.map((k) => ({ key: k, label: BEHAVIOR_LABELS[k] || k })),
@@ -1743,12 +1756,58 @@ handle('add-intimacy', (e, n) => {
   const dailyLeft = Math.max(0, 20 - state.stats.petDaily.count);
   const delta = Math.min(10, Math.max(1, parseInt(n, 10) || 1), dailyLeft);
   if (now - last >= 30 * 1000 && delta > 0) {
+    const before = intimacyDomain.stageOf(state.stats.intimacy);
     state.stats.intimacy += delta;
+    state.stats.petCount = (state.stats.petCount || 0) + 1;
     state.stats.petDaily.count += delta;
     state.stats.lastPetTs = now;
     saveState();
+    const after = intimacyDomain.stageOf(state.stats.intimacy);
+    // 阶段提升：它自己会说出来
+    if (after.level > before.level) {
+      petSay(`我们更亲密啦，我现在是「${after.name}」的猫～`, 'happy', true);
+    } else {
+      const line = intimacyDomain.petReaction(state.stats.intimacy);
+      if (!quiet) petSay(line, 'happy');
+    }
+    announceMilestones();
   }
   return state.stats;
+});
+
+// 里程碑播报：达成新里程碑时让桌宠说一句话（只说一次，靠 stats 里的计数判断）
+function announceMilestones() {
+  const done = intimacyDomain.milestoneState(state.stats);
+  const fresh = done.find((m) => m.done && !state.stats.milestonesDone);
+  if (!fresh) return;
+  const known = state.stats.milestonesDone || {};
+  const newly = done.filter((m) => m.done && !known[m.key]);
+  if (!newly.length) return;
+  for (const m of newly) known[m.key] = 1;
+  state.stats.milestonesDone = known;
+  saveState();
+  const m = newly[newly.length - 1];
+  const line = intimacyDomain.MILESTONE_LINES[m.key];
+  if (line) petSay(line, 'happy', true);
+}
+
+// 陪它玩：它自己挑一个动作演给你看，亲密度 +1
+handle('play-with-pet', () => {
+  const now = Date.now();
+  if (now - (state.stats.lastPlayTs || 0) < 10 * 1000) {
+    return { ok: false, error: 'too_soon' };
+  }
+  state.stats.lastPlayTs = now;
+  state.stats.intimacy += 1;
+  state.stats.playCount = (state.stats.playCount || 0) + 1;
+  saveState();
+  petSay('来！陪我玩一会儿～', 'happy', true);
+  // 亲密度越高，越常挑「黏人」的那几个动作
+  const stage = intimacyDomain.stageOf(state.stats.intimacy).level;
+  const pool = stage >= 2 ? ['rub', 'greet', 'sitlick', 'belly', 'tail'] : stage >= 1 ? ['rub', 'greet', 'sitlick'] : ['greet', 'tail'];
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  if (petWin) petWin.webContents.send('pet-say', { action: 'beh:' + pick });
+  return { ok: true, stats: state.stats, action: pick };
 });
 
 // 喝水打卡（不计亲密度，仅统计）

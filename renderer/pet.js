@@ -701,7 +701,7 @@ function tickNow() {
 async function startWander() {
   if (currentForm !== 'custom' || mode !== 'idle' || (vibeOn && vibePhaseState === 'typing')) { scheduleWander(); return; }
   tickNow();
-  const b = BehaviorMath.pickIntentional({ drives, last: lastBehavior, recent: behaviorRecent, sinceWakeMs: Date.now() - lastWakeAt }, Math.random, new Date().getHours());
+  const b = BehaviorMath.pickIntentional({ drives, last: lastBehavior, recent: behaviorRecent, sinceWakeMs: Date.now() - lastWakeAt, intimacy }, Math.random, new Date().getHours());
   behaviorRecent = BehaviorMath.pushRecent(behaviorRecent, b);
   lastBehavior = b;
   if (b === 'catnap' && F.behaviorSeq && F.behaviorSeq.settle) { enterNap({ long: true }); return; }
@@ -1747,10 +1747,12 @@ function napPoses() {
 }
 
 // 初始化
+let intimacy = 0;        // 当前亲密度：影响它爱做哪些事、摸它时的反应
 window.api.getState().then((s) => {
   quiet = !!s.quiet;
   senseOn = s.senseKeys !== false;
   if (s.keySource) keySource = s.keySource;
+  if (s.intimacy && typeof s.intimacy.value === 'number') intimacy = s.intimacy.value;
   applyVibe(s.vibe);
   applyForm(s.form || 'custom');
   renderFeedBadge(s.feed);
@@ -1758,6 +1760,7 @@ window.api.getState().then((s) => {
 window.api.onStateUpdated((s) => {
   quiet = !!s.quiet;
   if (typeof s.senseKeys === 'boolean') senseOn = s.senseKeys;
+  if (s.intimacy && typeof s.intimacy.value === 'number') intimacy = s.intimacy.value;
 });
 window.api.onSenseKeys((on) => { senseOn = !!on; if (!senseOn) clearAttention(); });
 window.api.onKeySource((src) => { keySource = src || keySource; });
