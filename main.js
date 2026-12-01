@@ -70,7 +70,7 @@ const { classifyGenError, validateImageBuffer, deriveJobStatus, extractImageBase
 const { createGenJob } = require('./lib/genjob');
 const { clampToArea, isInsideAnyDisplay } = require('./lib/geometry');
 const { restorePomodoro, pomoSnapshot } = require('./lib/pomodoro');
-const { buildBundledSequences, ACTION_META, WALK, earName } = require('./lib/sequences');
+const { buildBundledSequences, ACTION_META, WALK, earName, ACTION_LABELS, SELF_ACTION_KEYS, BEHAVIOR_LABELS } = require('./lib/sequences');
 const arrowDomain = require('./lib/arrow');
 const { alphaBBox, alphaStats, heightScale, seqCanvas, seqPlacements, needsKeying, keyOutBackground } = require('./lib/frameNorm');
 const { pickOrphanFrames, planRecovery, frameTs, shouldRestoreRunSeq } = require('./lib/recover');
@@ -106,12 +106,18 @@ function saveState() {
 
 let state = loadState();
 
+// ---------- 上传与参考图 ----------
+const MAX_UPLOAD_PHOTOS = 8;   // 一次最多收几张照片（与 store 的 customImages 上限一致）
+const GEN_MAX_REFS = 4;        // 模型单次请求最多带几张参考图
+let refCursor = 0;             // 参考图窗口轮换游标
+
 // ---------- 自定义形象的帧清单 ----------
 // 面板要能一眼看出「哪一帧画坏了」：给每帧一个名字 + 缩略图 + 重做入口。
-const FRAME_LABELS = {
-  idle: '站立', walk: '行走', roll: '打滚', groom: '舔毛',
-  eat: '吃饭', drink: '喝水', sleep: '睡觉', stretch: '伸懒腰', run: '奔跑'
-};
+const FRAME_LABELS = Object.assign(
+  { idle: '站立', walk: '行走' },
+  ACTION_LABELS,
+  { run: '奔跑' }
+);
 const REDO_POSES = new Set(['idle', 'walk', ...ACTION_KEYS, 'run']);
 
 // 当前某一帧的文件路径（run 表示整组奔跑序列）
@@ -734,9 +740,17 @@ function startGenJob(sourcePath, sourceId, only, refs) {
     // 跑步帧额外带上站立帧做参考（站立帧 priority 先生成），锁住同一只猫的配色与比例
     genFrame: (t) => {
       const base = refs || state.customImages;
-      const list = (t.useIdleRef && state.customGenIdle && fs.existsSync(state.customGenIdle))
-        ? [sourcePath, state.customGenIdle]
-        : base;
+      let list = base;
+      if (t.useIdleRef && state.customGenIdle && fs.existsSync(state.customGenIdle)) {
+        list = [sourcePath, state.customGenIdle];
+      } else if (base.length > GEN_MAX_REFS) {
+        // 模型单次最多吃 4 张参考图：按窗口轮换，让每张上传的照片都进过生成，
+        // 而不是只有前 4 张起作用、其余白存。
+        const span = base.length - GEN_MAX_REFS + 1;
+        const start = refCursor % span;
+        list = base.slice(start, start + GEN_MAX_REFS);
+        refCursor++;
+      }
       return genAvatarFrame(sourcePath, t.key, t.prompt, list);
     },
     // 截止时间随任务数放大：一次要补 8 帧跑步序列时，固定 10 分钟会把后面的帧全判成超时
@@ -1274,6 +1288,8 @@ function publicState() {
     keySource: vibe.keySource,
     stats: state.stats,
     customFrames: customFrameList(),
+    actionList: ACTION_KEYS.concat(['run']).map((k) => ({ key: k, label: ACTION_LABELS[k] || k })),
+    selfActions: SELF_ACTION_KEYS.map((k) => ({ key: k, label: BEHAVIOR_LABELS[k] || k })),
     meetings: state.meetings,
     ddls: state.ddls,
     genJob: jobSnapshot(genJob) || state.genJob
@@ -1372,7 +1388,7 @@ handle('upload-custom-image', async () => {
     properties: ['openFile', 'multiSelections'],
     filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif'] }]
   });
-  return processUploadFiles((res.filePaths || []).slice(0, 6));
+  return processUploadFiles((res.filePaths || []).slice(0, MAX_UPLOAD_PHOTOS));
 });
 
 // 上传处理（对话框与自测钩子共用同一实现）
@@ -1387,7 +1403,7 @@ async function processUploadFiles(files) {
     }
     const jobId = `upload-${Date.now()}-${++genSeq}`;
     const dir = app.getPath('userData');
-    const plan = planUploadCopies(files, dir, jobId);
+    const plan = planUploadCopies(files, dir, jobId, MAX_UPLOAD_PHOTOS);
     for (const c of plan) {
       if (/\.heic?$/i.test(c.dest)) {
         // HEIC：系统缩略图通道解码（nativeImage 直接解 HEIC 为空），顺带落定 EXIF 方向
@@ -1457,7 +1473,7 @@ async function resizeViaThumbnail(src, maxEdge) {
 function maybeAutoUpload() {
   const raw = process.env.AUTO_UPLOAD_PATH;
   if (!raw) return;
-  const files = raw.split(',').map((p) => p.trim()).filter(Boolean).slice(0, 6);
+  const files = raw.split(',').map((p) => p.trim()).filter(Boolean).slice(0, MAX_UPLOAD_PHOTOS);
   setTimeout(() => {
     console.log('[auto-upload]', files.length, 'files');
     Promise.resolve(processUploadFiles(files)).then((r) => {

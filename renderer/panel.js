@@ -354,6 +354,45 @@ async function redoFrame(key, label, btn) {
   }
 }
 
+// ---------- 动作清单：按钮、画廊、自发行为都用主进程下发的同一份 ----------
+const ACTION_ICONS = { roll: '🙃', groom: '👅', eat: '🍚', drink: '💧', sleep: '😴', stretch: '🙆', run: '🏃' };
+function renderActionList(list) {
+  const grid = $('action-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  (list || []).forEach((a) => {
+    const btn = document.createElement('button');
+    btn.className = 'act-btn';
+    btn.dataset.act = a.key;
+    const icon = document.createElement('i');
+    icon.textContent = ACTION_ICONS[a.key] || '🐾';
+    btn.appendChild(icon);
+    btn.appendChild(document.createTextNode(a.label));
+    btn.addEventListener('click', () => window.api.triggerAction(a.key));
+    grid.appendChild(btn);
+  });
+}
+
+function renderSelfActions(list) {
+  const box = $('self-actions');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!list || !list.length) return;
+  const label = document.createElement('div');
+  label.className = 'label';
+  label.textContent = `它自己还会这些（${list.length} 种，随心情挑着来）`;
+  box.appendChild(label);
+  const chips = document.createElement('div');
+  chips.className = 'self-chips';
+  list.forEach((a) => {
+    const chip = document.createElement('span');
+    chip.className = 'self-chip';
+    chip.textContent = a.label;
+    chips.appendChild(chip);
+  });
+  box.appendChild(chips);
+}
+
 // ---------- 主题 ----------
 function applyTheme(theme) {
   document.body.setAttribute('data-theme', theme);
@@ -392,10 +431,6 @@ $('pet-praise').addEventListener('click', async () => {
   const stats = await window.api.addIntimacy(1);
   renderStats(stats);
   window.api.petSay({ text: '好舒服~ 最喜欢你啦！', mood: 'happy' });
-});
-
-document.querySelectorAll('.act-btn').forEach((btn) => {
-  btn.addEventListener('click', () => window.api.triggerAction(btn.dataset.act));
 });
 
 // ---------- 免打扰 ----------
@@ -553,6 +588,8 @@ function renderAll(s) {
   renderMeetings(s.meetings);
   renderDdls(s.ddls);
   renderPetStatus(s);
+  renderActionList(s.actionList);
+  renderSelfActions(s.selfActions);
 }
 
 // 桌宠当前在干嘛：喂粮请求 / 免打扰 / 番茄钟，用一句话交代

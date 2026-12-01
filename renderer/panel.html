@@ -67,7 +67,7 @@
         </div>
         <div class="upload-row">
           <img id="custom-preview" class="custom-preview" alt="" />
-          <button id="upload-img" class="ghost">上传照片，生成它的样子（最多 6 张）</button>
+          <button id="upload-img" class="ghost">上传照片，生成它的样子（最多 8 张）</button>
         </div>
         <p id="gen-status" class="gen-status"></p>
         <div id="gen-progress" class="gen-progress"><div id="gen-progress-fill"></div></div>
@@ -76,7 +76,7 @@
           <button id="gen-retry" class="mini">重试失败项</button>
           <button id="gen-goto-config" class="mini">去配置生成服务</button>
         </div>
-        <p class="hint">生成需要把你选的照片发送到已配置的生成服务；没配置时只用原图。支持 PNG/JPG/GIF/WebP。</p>
+        <p class="hint">生成需要把你选的照片发送到已配置的生成服务；没配置时只用原图。模型单次最多吃 4 张参考图，多传的照片会轮流进后续帧，每张都用得上。支持 PNG/JPG/GIF/WebP。</p>
       </div>
 
       <div class="card">
@@ -95,15 +95,8 @@
           <h2>让它动一动</h2>
           <span class="card-note">平时它也会自己打滚、舔毛、打盹</span>
         </div>
-        <div class="actions-row">
-          <button class="act-btn" data-act="roll"><i>🙃</i>打滚</button>
-          <button class="act-btn" data-act="groom"><i>👅</i>舔毛</button>
-          <button class="act-btn" data-act="eat"><i>🍚</i>干饭</button>
-          <button class="act-btn" data-act="drink"><i>💧</i>喝水</button>
-          <button class="act-btn" data-act="sleep"><i>😴</i>睡觉</button>
-          <button class="act-btn" data-act="stretch"><i>🙆</i>伸懒腰</button>
-          <button class="act-btn" data-act="run"><i>🏃</i>跑一段</button>
-        </div>
+        <div class="actions-row" id="action-grid"></div>
+        <div class="self-actions" id="self-actions"></div>
       </div>
     </section>
 

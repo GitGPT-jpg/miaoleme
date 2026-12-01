@@ -347,6 +347,26 @@ test('渲染层：拖拽/菜单/切换形象会作废注意力、巡视与逗猫
   assert.match(petFnBody(pet, 'teaseLater'), /session !== mySession/);
 });
 
+test('动作清单统一：按钮/画廊/自发行为用同一份，且上传上限与参考图轮换', () => {
+  const seq = fs.readFileSync(path.join(__dirname, '..', 'lib', 'sequences.js'), 'utf-8');
+  const panelJs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.js'), 'utf-8');
+  const panelHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');
+  // 清单只有一份定义，控制台不再自己写一套
+  assert.match(seq, /const ACTION_LABELS = \{/, '要有统一的动作名表');
+  assert.match(seq, /const BEHAVIOR_LABELS = \{/, '要有统一的自发行为名表');
+  assert.match(SRC, /actionList: ACTION_KEYS\.concat/, '主进程要下发动作清单');
+  assert.match(SRC, /selfActions: SELF_ACTION_KEYS\.map/, '主进程要下发自发行为清单');
+  assert.match(panelJs, /renderActionList\(s\.actionList\)/, '控制台按钮用下发的清单');
+  assert.match(panelJs, /renderSelfActions\(s\.selfActions\)/, '自发行为区也要用下发的清单');
+  assert.equal(/data-act="roll"/.test(panelHtml), false, '动作按钮不该再硬编码在 HTML 里');
+  assert.match(panelHtml, /id="action-grid"/, '要有动作按钮容器');
+  assert.match(panelHtml, /id="self-actions"/, '要有自发行为区');
+  // 上传上限统一，且多张照片要轮流进参考图
+  assert.match(SRC, /const MAX_UPLOAD_PHOTOS = 8/, '上传上限 8 张');
+  assert.match(SRC, /const GEN_MAX_REFS = 4/, '单次参考图上限 4 张');
+  assert.match(SRC, /list = base\.slice\(start, start \+ GEN_MAX_REFS\)/, '参考图要轮换窗口');
+});
+
 test('动作帧画廊：控制台能看帧、能单独重做', () => {
   const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
   const panelHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'panel.html'), 'utf-8');
