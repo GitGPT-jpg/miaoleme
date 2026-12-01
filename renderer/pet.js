@@ -110,6 +110,7 @@ let teaseTimers = [];
 const LIFE_CLASSES = ['purring', 'startle-jump'];
 let blinkTimer = null;
 let blinking = false;
+let squintTimer = null;   // 眯眼动画结束后清掉类名，避免一直挂着
 let petAcc = 0;
 let petLast = null;
 let petState = null;
@@ -358,7 +359,7 @@ function applyGazePose(now) {
   const moving = mode === 'walk' || mode === 'run';
   const t = now / 1000;
   // 摆尾：待机慢慢摇，走动时幅度大一点
-  const sway = Math.sin(t * (moving ? 3.4 : 0.8)) * (moving ? 1.5 : 0.85);
+  const sway = Math.sin(t * (moving ? 3.4 : 0.8)) * (moving ? 2 : 1.2);
   const turn = sway + gaze.x * 3.4;
   pet.style.rotate = `${turn.toFixed(2)}deg`;
   pet.style.translate = `${(gaze.x * 3).toFixed(2)}px ${(gaze.y * -2).toFixed(2)}px`;
@@ -1611,6 +1612,8 @@ function photoBlink(forceSlow) {
   if (!b && base && blinkAllowed() && activeUrl === base && !fading) {
     // 没有专门的闭眼帧（用户照片/生成形象）：轻轻眯一下眼，别让猫瞪着眼发呆
     restartClass(pet, 'photo-squint');
+    if (squintTimer) clearTimeout(squintTimer);
+    squintTimer = setTimeout(() => { squintTimer = null; pet.classList.remove('photo-squint'); }, 300);
   } else if (b && base && blinkAllowed() && activeUrl === base && !fading) {
     const mySession = session;
     const slow = h && (forceSlow === true || Math.random() < 0.2);
